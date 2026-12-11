@@ -84,6 +84,28 @@ export interface Database {
         Update: Partial<Prediction>;
         Relationships: [];
       };
+      news_articles: {
+        Row: {
+          id: number;
+          headline_si: string | null;
+          headline_ta: string | null;
+          headline_en: string | null;
+          summary_si: string | null;
+          summary_ta: string | null;
+          summary_en: string | null;
+          category: string | null;
+          source: string | null;
+          source_url: string | null;
+          published_ago: string | null;
+          published_at: string | null;
+          created_at: string | null;
+          related_crop: string | null;
+          image_url: string | null;
+        };
+        Insert: { headline_en?: string | null };
+        Update: { headline_en?: string | null };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

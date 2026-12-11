@@ -1,12 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -15,336 +8,254 @@ import SectionHeader from '../components/SectionHeader';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
 import PriceAreaChart from '../components/charts/PriceAreaChart';
+import { FadeIn, PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
-import { supabase } from '../utils/supabase';
-import { usePriceRealtime } from '../hooks/usePriceRealtime';
-import { KEY_COMMODITIES, formatFullDate } from '../utils/format';
-import type { Commodity, Market, Price, PriceWithRelations } from '../types/db';
+import { useMarket } from '../data/MarketContext';
+import { readCache, writeCache } from '../data/cache';
+import {
+  fetchBoard,
+  fetchHistory,
+  orderFarmerQuotes,
+  quoteChange,
+  type Quote,
+} from '../data/prices';
+import { daysSince, formatFullDate } from '../utils/format';
+import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
+
+type Board = { date: string | null; quotes: Quote[] };
 
 export default function HomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { t, language } = useI18n();
+  const { markets, marketId, ready, failed, select, reload } = useMarket();
 
-  const [commodities, setCommodities] = useState<Commodity[]>([]);
-  const [markets, setMarkets] = useState<Market[]>([]);
-  const [selectedMarketId, setSelectedMarketId] = useState<number | null>(null);
-  const [latestDate, setLatestDate] = useState<string | null>(null);
-  const [latestPrices, setLatestPrices] = useState<PriceWithRelations[]>([]);
-  const [featuredId, setFeaturedId] = useState<number | null>(null);
+  const [board, setBoard] = useState<Board | null>(null);
   const [history, setHistory] = useState<Price[]>([]);
+  const [featuredId, setFeaturedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
 
-  const featuredRef = useRef<number | null>(null);
+  const loadBoard = useCallback(
+    async (mode: 'load' | 'refresh') => {
+      if (marketId == null) {
+        setLoading(false);
+        return;
+      }
+      if (mode === 'refresh') setRefreshing(true);
+      const cacheKey = `board:${marketId}`;
+      try {
+        if (mode === 'load') {
+          const cached = await readCache<Board>(cacheKey);
+          if (cached) {
+            setBoard(cached);
+            setLoading(false);
+          }
+        }
+        const fresh = await fetchBoard(marketId);
+        setBoard(fresh);
+        setError(false);
+        await writeCache(cacheKey, fresh);
+      } catch {
+        setError(true);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [marketId]
+  );
 
-  const keyCommodities = useMemo(() => {
-    const byName = new Map(commodities.map((c) => [c.name, c]));
-    return KEY_COMMODITIES.map((name) => byName.get(name)).filter(
-      (c): c is Commodity => Boolean(c)
-    );
-  }, [commodities]);
+  useEffect(() => {
+    if (!ready) return;
+    setBoard(null);
+    setHistory([]);
+    setLoading(true);
+    loadBoard('load');
+  }, [ready, loadBoard]);
+
+  const quotes = useMemo(() => orderFarmerQuotes(board?.quotes ?? []), [board]);
 
   const featured = useMemo(() => {
     return (
-      keyCommodities.find((c) => c.id === featuredId) ??
-      keyCommodities.find((c) => c.name === 'Tomato') ??
-      keyCommodities[0] ??
+      quotes.find((quote) => quote.commodity.id === featuredId) ??
+      quotes.find((quote) => quote.commodity.name === 'Tomato') ??
+      quotes[0] ??
       null
     );
-  }, [keyCommodities, featuredId]);
-
-  const fetchHistory = useCallback(async (commodityId: number, marketId?: number) => {
-    let query = supabase
-      .from('price')
-      .select('*')
-      .eq('commodity_id', commodityId)
-      .order('date', { ascending: false })
-      .limit(30);
-
-    if (marketId) {
-      query = query.eq('market_id', marketId);
-    }
-
-    const { data } = await query;
-    setHistory((data ?? []).slice().reverse());
-  }, []);
-
-  const load = useCallback(async () => {
-    try {
-      const [{ data: marketsData }, { data: commoditiesData }] = await Promise.all([
-        supabase.from('market').select('*').order('name'),
-        supabase.from('commodity').select('*').order('name'),
-      ]);
-      const marketList = marketsData ?? [];
-      const commodityList = commoditiesData ?? [];
-      setMarkets(marketList);
-      setCommodities(commodityList);
-
-      const featuredCommodity = featuredRef.current
-        ? commodityList.find((c) => c.id === featuredRef.current) ?? commodityList[0] ?? null
-        : KEY_COMMODITIES.map((name) => commodityList.find((c) => c.name === name)).find(
-            (c): c is Commodity => Boolean(c)
-          ) ?? commodityList[0] ?? null;
-
-      const { data: latest } = await supabase
-        .from('price')
-        .select('date')
-        .order('date', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const date = latest?.date ?? null;
-      setLatestDate(date);
-
-      let rows: PriceWithRelations[] = [];
-      if (date) {
-        let priceQuery = supabase
-          .from('price')
-          .select('*, commodity(name), market(name)')
-          .eq('date', date);
-
-        if (selectedMarketId) {
-          priceQuery = priceQuery.eq('market_id', selectedMarketId);
-        }
-
-        const { data: prices } = await priceQuery;
-        rows = (prices ?? []) as PriceWithRelations[];
-      }
-      setLatestPrices(rows);
-
-      if (featuredCommodity) {
-        await fetchHistory(featuredCommodity.id, selectedMarketId ?? marketList[0]?.id);
-      } else {
-        setHistory([]);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchHistory, selectedMarketId]);
+  }, [quotes, featuredId]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (marketId == null || !featured) {
+      setHistory([]);
+      return;
+    }
+    let cancelled = false;
+    const commodityId = featured.commodity.id;
+    const cacheKey = `history:${marketId}:${commodityId}:30`;
+    (async () => {
+      const cached = await readCache<Price[]>(cacheKey);
+      if (!cancelled && cached) setHistory(cached);
+      try {
+        const rows = await fetchHistory(commodityId, marketId, 30);
+        if (cancelled) return;
+        setHistory(rows);
+        await writeCache(cacheKey, rows);
+      } catch {
+        if (!cancelled && !cached) setHistory([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [marketId, featured]);
 
   const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
+    await reload();
+    await loadBoard('refresh');
+  }, [reload, loadBoard]);
 
-  const selectMarket = useCallback((marketId: number | null) => {
-    setSelectedMarketId(marketId);
-  }, []);
+  const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
+  const recordedDate = board?.date ?? null;
+  const stale = recordedDate != null && daysSince(recordedDate) > 2;
 
-  const selectFeatured = useCallback(
-    (c: Commodity) => {
-      featuredRef.current = c.id;
-      setFeaturedId(c.id);
-      fetchHistory(c.id, selectedMarketId ?? markets[0]?.id);
-    },
-    [markets, selectedMarketId, fetchHistory]
-  );
-
-  const openDetail = useCallback(
-    (c: Commodity) => {
-      const selectedMarket = markets.find((m) => m.id === selectedMarketId);
-      navigation.navigate('Detail', {
-        commodityId: c.id,
-        commodityName: c.name,
-        marketName: selectedMarket?.name ?? markets[0]?.name,
-      });
-    },
-    [navigation, markets, selectedMarketId]
-  );
-
-  const openFeaturedDetail = useCallback(() => {
-    if (featured) openDetail(featured);
-  }, [featured, openDetail]);
-
-  usePriceRealtime((price) => {
-    setLatestPrices((prev) => {
-      if (price.date !== latestDate) return prev;
-      const next = prev.filter(
-        (p) => !(p.commodity_id === price.commodity_id && p.market_id === price.market_id)
-      );
-      return [...next, { ...price, commodity: null, market: null }];
+  const openDetail = (quote: Quote) => {
+    navigation.navigate('Detail', {
+      commodityId: quote.commodity.id,
+      commodityName: quote.commodity.name,
+      marketName: selectedMarket?.name,
     });
-  });
+  };
 
-  const keyRows = useMemo(() => {
-    const byCommodity = new Map<number, PriceWithRelations>();
-    for (const p of latestPrices) byCommodity.set(p.commodity_id, p);
-    return keyCommodities
-      .map((c) => {
-        const price = byCommodity.get(c.id);
-        return price ? { commodity: c, price } : null;
-      })
-      .filter(
-        (x): x is { commodity: Commodity; price: PriceWithRelations } => x !== null
-      );
-  }, [keyCommodities, latestPrices]);
+  const openAsk = (quote: Quote | null) => {
+    navigation.navigate('AskAboutPrice', {
+      commodityId: quote?.commodity.id,
+      commodityName: quote?.commodity.name,
+      marketId: marketId ?? undefined,
+      marketName: selectedMarket?.name,
+      price: quote?.price.price_avg,
+      unit: quote?.commodity.unit ?? undefined,
+      observedDate: quote?.price.date,
+    });
+  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
       <Text style={styles.heading}>{t('todaysHighlights')}</Text>
       <Text style={styles.subheading}>
-        {latestDate
-          ? `${t('marketIntelligence')} · ${formatFullDate(latestDate)}`
-          : t('marketIntelligence')}
+        {recordedDate
+          ? t('recordedOn').replace('{date}', formatFullDate(recordedDate, language))
+          : t('officialNote')}
       </Text>
 
-      {/* Market selector pill chips */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.marketPillsContainer}
-      >
-        <Pressable
-          hitSlop={4}
-          onPress={() => selectMarket(null)}
-          style={({ pressed }) => [
-            styles.marketPill,
-            selectedMarketId === null && styles.marketPillActive,
-            pressed && styles.pillPressed,
-          ]}
-        >
-          <Text
-            style={[
-              styles.marketPillText,
-              selectedMarketId === null && styles.marketPillTextActive,
-            ]}
-          >
-            {t('allMarkets')}
+      {stale && recordedDate ? (
+        <View style={styles.staleBanner}>
+          <Ionicons name="time-outline" size={20} color={theme.colors.sandyBrown} />
+          <Text style={styles.staleText}>
+            {t('pricesAreOld').replace('{date}', formatFullDate(recordedDate, language))}
           </Text>
-        </Pressable>
-        {markets.map((m) => {
-          const isActive = selectedMarketId === m.id;
+        </View>
+      ) : null}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+        {markets.map((market) => {
+          const active = market.id === marketId;
           return (
             <Pressable
-              key={m.id}
-              hitSlop={4}
-              onPress={() => selectMarket(m.id)}
-              style={({ pressed }) => [styles.marketPill, isActive && styles.marketPillActive, pressed && styles.pillPressed]}
+              key={market.id}
+              onPress={() => select(market.id)}
+              style={[styles.pill, active && styles.pillActive]}
             >
-              <Text style={[styles.marketPillText, isActive && styles.marketPillTextActive]}>
-                {m.name}
-              </Text>
+              <Text style={[styles.pillText, active && styles.pillTextActive]}>{market.name}</Text>
             </Pressable>
           );
         })}
       </ScrollView>
 
-      {loading ? (
-        <View style={styles.loadingBox}>
-          <ActivityIndicator color={theme.colors.salmonPink} size="large" />
-        </View>
-      ) : latestPrices.length === 0 ? (
+      {loading && !board ? (
+        <PriceListSkeleton />
+      ) : error && !board ? (
         <EmptyState
-          icon="analytics-outline"
-          title="No prices found"
-          message="Daily market prices will appear here once available. Try selecting another market or pull to refresh."
+          icon="cloud-offline-outline"
+          title={t('loadFailed')}
+          message={t('pullToRetry')}
+          actionLabel={t('tryAgain')}
+          onActionPress={() => loadBoard('refresh')}
         />
+      ) : failed || quotes.length === 0 ? (
+        <EmptyState icon="pricetag-outline" title={t('noPricesFound')} message={t('officialNote')} />
       ) : (
-        <>
+        <FadeIn>
+          {error ? <Text style={styles.inlineError}>{t('loadFailed')}</Text> : null}
+          <Text style={styles.note}>{t('sinceLastMarket')}</Text>
+          {quotes.map((quote) => (
+            <PriceRow
+              key={quote.commodity.id}
+              name={quote.commodity.name}
+              priceAvg={quote.price.price_avg}
+              priceLow={quote.price.price_low}
+              priceHigh={quote.price.price_high}
+              unit={quote.commodity.unit}
+              marketName={selectedMarket?.name}
+              trend={quoteChange(quote)}
+              onPress={() => openDetail(quote)}
+            />
+          ))}
+
           <SectionHeader
-            title={t('todaysHighlights')}
+            title={t('priceHistory')}
             actionLabel={t('viewAllPrices')}
             onActionPress={() => navigation.navigate('MainTabs', { screen: 'Prices' })}
           />
 
-          {/* Single-Column Full Width Large Rows for Farmers */}
-          <View style={styles.listContainer}>
-            {keyRows.map(({ commodity, price }) => (
-              <PriceRow
-                key={commodity.id}
-                name={commodity.name}
-                priceAvg={price.price_avg}
-                priceLow={price.price_low}
-                priceHigh={price.price_high}
-                unit={commodity.unit}
-                marketName={price.market?.name ?? markets[0]?.name}
-                onPress={() => openDetail(commodity)}
-              />
-            ))}
-          </View>
-
-          {/* Quick Forecast Banner */}
-          <View style={styles.forecastBanner}>
-            <View style={styles.forecastBannerText}>
-              <Text style={styles.forecastBannerTitle}>{t('quickForecast')}</Text>
-              <Text style={styles.forecastBannerSubtitle}>
-                {t('forecastSubtitle')}
+          {featured ? (
+            <View style={styles.chartCard}>
+              <Text style={styles.chartTitle}>
+                {t(`crop_${featured.commodity.name.replace(/\s+/g, '')}`, featured.commodity.name)}
               </Text>
-            </View>
-            <Pressable
-              hitSlop={4}
-              onPress={() => navigation.navigate('MainTabs', { screen: 'Forecast' })}
-              style={({ pressed }) => [styles.forecastBannerButton, pressed && styles.pillPressed]}
-            >
-              <Text style={styles.forecastBannerButtonText}>{t('viewAllForecasts')}</Text>
-              <Ionicons name="arrow-forward" size={16} color={theme.colors.white} />
-            </Pressable>
-          </View>
-
-          {/* Price History Chart */}
-          <SectionHeader title={t('priceHistory')} onActionPress={openFeaturedDetail} />
-          <View style={styles.chartCard}>
-            <View style={styles.chartHeader}>
-              <View style={styles.chartHeaderText}>
-                <Text style={styles.chartTitle}>{t(`crop_${featured?.name.replace(/\s+/g, '')}`, featured?.name)}</Text>
-                <Text style={styles.chartSubtitle}>
-                  {`${markets.find((m) => m.id === selectedMarketId)?.name ?? t('allMarkets')} · ${t('days30')}`}
-                </Text>
-              </View>
-              {featured ? (
-                <Pressable
-                  hitSlop={8}
-                  onPress={openFeaturedDetail}
-                  style={({ pressed }) => (pressed ? styles.pressed : undefined)}
-                >
-                  <Ionicons
-                    name="chevron-forward"
-                    size={theme.fontSize.lg}
-                    color={theme.colors.salmonPink}
-                  />
-                </Pressable>
-              ) : null}
-            </View>
-            {history.length > 0 ? (
-              <PriceAreaChart
-                items={history.map((h) => ({ value: h.price_avg, date: h.date }))}
-              />
-            ) : (
-              <Text style={styles.chartEmpty}>No history data available.</Text>
-            )}
-            {keyCommodities.length > 1 ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chips}
-              >
-                {keyCommodities.map((c) => {
-                  const active = c.id === featured?.id;
-                  const localizedCrop = t(`crop_${c.name.replace(/\s+/g, '')}`, c.name);
+              <Text style={styles.chartSubtitle}>{t('window30')}</Text>
+              {history.length > 0 ? (
+                <PriceAreaChart items={history.map((row) => ({ value: row.price_avg, date: row.date }))} />
+              ) : (
+                <Text style={styles.chartEmpty}>{t('noHistory')}</Text>
+              )}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+                {quotes.map((quote) => {
+                  const active = quote.commodity.id === featured.commodity.id;
                   return (
                     <Pressable
-                      key={c.id}
-                      onPress={() => selectFeatured(c)}
-                      hitSlop={8}
+                      key={quote.commodity.id}
+                      onPress={() => setFeaturedId(quote.commodity.id)}
                       style={[styles.chip, active && styles.chipActive]}
                     >
-                      <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>
-                        {localizedCrop}
+                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                        {t(`crop_${quote.commodity.name.replace(/\s+/g, '')}`, quote.commodity.name)}
                       </Text>
                     </Pressable>
                   );
                 })}
               </ScrollView>
-            ) : null}
-          </View>
-        </>
+            </View>
+          ) : null}
+
+          <Pressable style={styles.askCard} onPress={() => openAsk(featured)}>
+            <Text style={styles.askTitle}>{t('homeAskTitle')}</Text>
+            <Text style={styles.askBody}>{t('askSeeSteps')}</Text>
+            <View style={styles.askButton}>
+              <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.white} />
+              <Text style={styles.askButtonText}>
+                {featured
+                  ? t('askAboutCrop').replace(
+                      '{crop}',
+                      t(`crop_${featured.commodity.name.replace(/\s+/g, '')}`, featured.commodity.name)
+                    )
+                  : t('askTitleGeneral')}
+              </Text>
+            </View>
+          </Pressable>
+        </FadeIn>
       )}
     </Screen>
   );
@@ -358,84 +269,68 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
   },
   subheading: {
-    fontFamily: theme.fontFamily.regular,
+    fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.sonicSilver,
+    color: theme.colors.onyx,
     marginTop: theme.spacing.xs,
     marginBottom: theme.spacing.md,
+    lineHeight: 24,
   },
-  marketPillsContainer: {
+  staleBanner: {
+    flexDirection: 'row',
     gap: theme.spacing.sm,
+    alignItems: 'flex-start',
+        backgroundColor: theme.colors.cultured,
+    borderRadius: theme.radii.md,
+    padding: theme.spacing.md,
     marginBottom: theme.spacing.md,
   },
-  marketPill: {
+  staleText: {
+    flex: 1,
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.eerieBlack,
+    lineHeight: 24,
+  },
+  pills: {
+    gap: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    marginBottom: theme.spacing.md,
+  },
+  pill: {
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs + 2,
+    paddingVertical: theme.spacing.sm,
     borderRadius: theme.radii.md,
     backgroundColor: theme.colors.cultured,
     borderWidth: 1,
     borderColor: theme.colors.border,
+    minHeight: 44,
+    justifyContent: 'center',
   },
-  marketPillActive: {
+  pillActive: {
     backgroundColor: theme.colors.eerieBlack,
     borderColor: theme.colors.eerieBlack,
   },
-  pillPressed: {
-    opacity: 0.85,
-  },
-  marketPillText: {
+  pillText: {
     fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
+    fontSize: theme.fontSize.sm,
     color: theme.colors.davysGray,
   },
-  marketPillTextActive: {
+  pillTextActive: {
     fontFamily: theme.fontFamily.bold,
     color: theme.colors.white,
   },
-  loadingBox: {
-    paddingVertical: theme.spacing.xxl * 2,
-    alignItems: 'center',
-  },
-  listContainer: {
+  note: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.onyx,
     marginBottom: theme.spacing.sm,
   },
-  forecastBanner: {
-    backgroundColor: theme.colors.eerieBlack,
-    borderRadius: theme.radii.md,
-    padding: theme.spacing.md,
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-  },
-  forecastBannerText: {
+  inlineError: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.bittersweet,
     marginBottom: theme.spacing.sm,
-  },
-  forecastBannerTitle: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.white,
-  },
-  forecastBannerSubtitle: {
-    fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.spanishGray,
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  forecastBannerButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.salmonPink,
-    paddingVertical: theme.spacing.xs + 2,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.sm,
-    gap: theme.spacing.xs,
-    alignSelf: 'flex-start',
-  },
-  forecastBannerButtonText: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.white,
   },
   chartCard: {
     backgroundColor: theme.colors.white,
@@ -443,60 +338,78 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
-    ...theme.shadows.card,
-    marginBottom: theme.spacing.lg,
-  },
-  chartHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    marginTop: theme.spacing.md,
     marginBottom: theme.spacing.md,
   },
-  chartHeaderText: {
-    flex: 1,
-  },
   chartTitle: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.md,
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.lg,
     color: theme.colors.eerieBlack,
   },
   chartSubtitle: {
-    fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.xs,
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
     color: theme.colors.sonicSilver,
-    marginTop: theme.spacing.xs,
-    textTransform: 'uppercase',
+    marginBottom: theme.spacing.sm,
   },
   chartEmpty: {
     fontFamily: theme.fontFamily.regular,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.spanishGray,
-    textAlign: 'center',
-    paddingVertical: theme.spacing.xl,
-  },
-  chips: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.md,
+    color: theme.colors.onyx,
+    paddingVertical: theme.spacing.lg,
   },
   chip: {
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.sm,
+    borderRadius: theme.radii.md,
     backgroundColor: theme.colors.cultured,
+    minHeight: 44,
+    justifyContent: 'center',
   },
   chipActive: {
     backgroundColor: theme.colors.salmonPink,
   },
-  chipLabel: {
+  chipText: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
     color: theme.colors.davysGray,
   },
-  chipLabelActive: {
+  chipTextActive: {
     color: theme.colors.white,
+    fontFamily: theme.fontFamily.bold,
   },
-  pressed: {
-    opacity: 0.85,
+  askCard: {
+    backgroundColor: theme.colors.cultured,
+    borderRadius: theme.radii.lg,
+    padding: theme.spacing.lg,
+    marginBottom: theme.spacing.lg,
+  },
+  askTitle: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.lg,
+    color: theme.colors.eerieBlack,
+  },
+  askBody: {
+    fontFamily: theme.fontFamily.regular,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.onyx,
+    lineHeight: 24,
+    marginTop: theme.spacing.xs,
+    marginBottom: theme.spacing.md,
+  },
+  askButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.salmonPink,
+    borderRadius: theme.radii.md,
+    minHeight: 52,
+    paddingHorizontal: theme.spacing.md,
+  },
+  askButtonText: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.white,
   },
 });

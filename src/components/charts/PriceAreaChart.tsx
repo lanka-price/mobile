@@ -1,70 +1,141 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { LineChart, lineDataItem } from 'react-native-gifted-charts';
 import { theme } from '../../theme/theme';
-import { formatDateLabel } from '../../utils/format';
+import { formatDateLabel, formatPrice } from '../../utils/format';
+import { useI18n } from '../../i18n/I18nContext';
+
+interface PricePoint {
+  value: number;
+  date?: string;
+}
 
 interface PriceAreaChartProps {
-  items: { value: number; date?: string }[];
+  items: PricePoint[];
   height?: number;
   color?: string;
 }
 
+type ChartPoint = lineDataItem & { date?: string };
+
 /**
- * Salmon area chart for a price history series. Implemented with
- * `LineChart` in `areaChart` mode (the installed gifted-charts version
- * exposes the area rendering through LineChart props).
+ * Observed wholesale prices only. Each point is a day the market published a
+ * price. Days with no report are left out, so the line is never a filled guess.
  */
 export default function PriceAreaChart({
   items,
-  height = 180,
+  height = 220,
   color = theme.colors.salmonPink,
 }: PriceAreaChartProps) {
   const [width, setWidth] = useState(0);
+  const { t } = useI18n();
 
   if (items.length === 0) return null;
 
-  const labelEvery = Math.max(1, Math.ceil(items.length / 5));
-  const data: lineDataItem[] = items.map((item, index) => ({
+  const labelEvery = Math.max(1, Math.ceil(items.length / 4));
+  const data: ChartPoint[] = items.map((item, index) => ({
     value: item.value,
+    date: item.date,
     label: item.date && index % labelEvery === 0 ? formatDateLabel(item.date) : '',
   }));
+  const showDots = items.length <= 40;
 
   return (
-    <View
-      style={{ width: '100%' }}
-      onLayout={(e) => setWidth(Math.round(e.nativeEvent.layout.width))}
-    >
+    <View style={styles.wrap} onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}>
+      <Text style={styles.caption}>{t('chartHistoryCaption')}</Text>
       {width > 0 ? (
         <LineChart
           data={data}
-          width={width}
+          width={width - 8}
           height={height}
           areaChart
+          curved={false}
           adjustToWidth
           color={color}
           startFillColor={color}
           endFillColor={theme.colors.white}
-          startOpacity={0.35}
-          endOpacity={0.05}
-          thickness={2.5}
-          hideDataPoints
-          rulesType="dashed"
+          startOpacity={0.22}
+          endOpacity={0.02}
+          thickness={3}
+          hideDataPoints={!showDots}
+          dataPointsColor={color}
+          dataPointsRadius={5}
+          rulesType="solid"
           rulesColor={theme.colors.border}
           yAxisColor={theme.colors.border}
           xAxisColor={theme.colors.border}
-          yAxisTextStyle={axisTextStyle}
-          xAxisLabelTextStyle={axisTextStyle}
+          yAxisTextStyle={styles.axis}
+          xAxisLabelTextStyle={styles.axis}
+          yAxisLabelWidth={52}
           noOfSections={4}
-          formatYLabel={(label) => `Rs ${Number(label).toFixed(0)}`}
+          formatYLabel={(label) => {
+            const value = Number(label);
+            return Number.isFinite(value) ? `${Math.round(value)}` : '';
+          }}
+          pointerConfig={{
+            pointerStripColor: theme.colors.sandyBrown,
+            pointerStripWidth: 2,
+            pointerColor: color,
+            radius: 7,
+            pointerLabelWidth: 148,
+            pointerLabelHeight: 62,
+            activatePointersOnLongPress: false,
+            autoAdjustPointerLabelPosition: true,
+            pointerLabelComponent: (points: ChartPoint[]) => {
+              const point = points?.[0];
+              if (!point) return null;
+              return (
+                <View style={styles.pointer}>
+                  <Text style={styles.pointerDate}>{point.date ? formatDateLabel(point.date) : ''}</Text>
+                  <Text style={styles.pointerValue}>{formatPrice(point.value)}</Text>
+                </View>
+              );
+            },
+          }}
         />
       ) : null}
+      <Text style={styles.hint}>{t('chartTap')}</Text>
     </View>
   );
 }
 
-const axisTextStyle = {
-  color: theme.colors.spanishGray,
-  fontSize: theme.fontSize.xs,
-  fontFamily: theme.fontFamily.regular,
-};
+const styles = StyleSheet.create({
+  wrap: {
+    width: '100%',
+  },
+  caption: {
+    color: theme.colors.onyx,
+    fontSize: theme.fontSize.sm,
+    fontFamily: theme.fontFamily.medium,
+    marginBottom: theme.spacing.sm,
+    lineHeight: 24,
+  },
+  hint: {
+    color: theme.colors.sonicSilver,
+    fontSize: theme.fontSize.xs,
+    fontFamily: theme.fontFamily.regular,
+    marginTop: theme.spacing.xs,
+  },
+  axis: {
+    color: theme.colors.eerieBlack,
+    fontSize: theme.fontSize.xs,
+    fontFamily: theme.fontFamily.medium,
+  },
+  pointer: {
+    backgroundColor: theme.colors.eerieBlack,
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: theme.spacing.sm,
+    paddingVertical: theme.spacing.xs,
+    width: 140,
+  },
+  pointerDate: {
+    color: theme.colors.cultured,
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.xs,
+  },
+  pointerValue: {
+    color: theme.colors.white,
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.md,
+  },
+});

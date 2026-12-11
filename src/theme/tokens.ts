@@ -3,24 +3,22 @@
 // import from here instead.
 
 export const colors = {
-  // Surfaces
-  white: '#ffffff', // screen bg, card bg, modal bg — the canvas
-  cultured: '#ededed', // section fills, chip bg, icon boxes, subtle surfaces
-  border: '#e8e8e8', // card borders, input borders, dividers
+  // Warm market-day surfaces. High contrast for reading outdoors.
+  white: '#FFF8EE',
+  cultured: '#F3E6D0',
+  border: '#E2D3BC',
 
-  // Text hierarchy
-  eerieBlack: '#212121', // headings, primary text, icon tint
-  onyx: '#454545', // dark text variant
-  davysGray: '#545454', // body text, form labels
-  sonicSilver: '#787878', // muted text, secondary labels, inactive tab tint
-  spanishGray: '#999999', // placeholder, disabled, struck-through values
+  eerieBlack: '#1C140C',
+  onyx: '#3D3428',
+  davysGray: '#3D3428',
+  sonicSilver: '#5C5346',
+  spanishGray: '#5C5346',
 
-  // Accent and status
-  salmonPink: '#ff9aad', // ★ THE ACCENT — CTA fill, active tab tint,
-  //   links, key value text, highlights
-  bittersweet: '#ff6666', // alerts, errors, warning indicators
-  oceanGreen: '#3cb878', // success, confirmation
-  sandyBrown: '#f4a261', // warm secondary, use sparingly
+  // Leaf green is the main action color. The old name stays so existing screens pick it up.
+  salmonPink: '#1F7A4D',
+  bittersweet: '#B42318',
+  oceanGreen: '#1F7A4D',
+  sandyBrown: '#C47B17',
 } as const;
 
 export const fontFamily = {
@@ -31,12 +29,12 @@ export const fontFamily = {
 } as const;
 
 export const fontSize = {
-  xs: 11, // smallest — tab labels, badge text, tiny annotations
-  sm: 13, // secondary labels, body in compact contexts
-  md: 15, // input text, button text, standard body
-  lg: 18, // section titles, emphasized content
-  xl: 22, // screen / page headings
-  xxl: 26, // display, hero moments
+  xs: 14,
+  sm: 16,
+  md: 18,
+  lg: 22,
+  xl: 26,
+  xxl: 32,
 } as const;
 
 export const spacing = {

@@ -79,7 +79,88 @@ export interface AskQuestionInput {
   message: string;
   language?: 'en' | 'si' | 'ta';
   sessionId?: string;
+  runId?: string;
   context?: AskContext;
+}
+
+export type AgentStep = {
+  id: string;
+  type: string;
+  goal: string;
+  status: 'pending' | 'running' | 'complete' | 'failed' | 'skipped';
+};
+
+type SseEvent = { event: string; data: string };
+
+function parseSseBlocks(buffer: string): SseEvent[] {
+  const parts = buffer.split('\n\n');
+  if (!buffer.endsWith('\n\n')) parts.pop();
+  return parts
+    .filter((block) => block.includes('data:'))
+    .map((block) => {
+      let event = 'message';
+      let data = '';
+      for (const line of block.split('\n')) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        if (line.startsWith('data:')) data += line.slice(5).trim();
+      }
+      return { event, data };
+    });
+}
+
+/**
+ * Watches the agent's task list for one run. Resolves once the stream is open,
+ * or after a short wait, so the question is not sent before the first step can be seen.
+ */
+export function watchAgentTasks(
+  runId: string,
+  onTasks: (steps: AgentStep[]) => void
+): { ready: Promise<void>; stop: () => void } {
+  if (!INTELLIGENCE_API_URL) {
+    return { ready: Promise.resolve(), stop: () => {} };
+  }
+
+  const xhr = new XMLHttpRequest();
+  let dispatched = 0;
+  let opened = false;
+  let resolveReady = () => {};
+  const ready = new Promise<void>((resolve) => {
+    resolveReady = () => {
+      if (opened) return;
+      opened = true;
+      resolve();
+    };
+  });
+
+  xhr.open('GET', `${INTELLIGENCE_API_URL}/api/ai/run/${encodeURIComponent(runId)}/stream`);
+  xhr.setRequestHeader('Accept', 'text/event-stream');
+  xhr.onprogress = () => {
+    const events = parseSseBlocks(xhr.responseText);
+    const fresh = events.slice(dispatched);
+    dispatched = events.length;
+    for (const item of fresh) {
+      if (item.event === 'connected') resolveReady();
+      if (item.event !== 'tasks') continue;
+      try {
+        const body = JSON.parse(item.data) as { tasks?: AgentStep[] };
+        if (Array.isArray(body.tasks)) onTasks(body.tasks);
+      } catch {
+        // A partial chunk is ignored; the next progress event sends the full list again.
+      }
+    }
+  };
+  xhr.onerror = () => resolveReady();
+  xhr.onloadend = () => resolveReady();
+  xhr.send();
+  setTimeout(resolveReady, 1200);
+
+  return {
+    ready,
+    stop: () => {
+      resolveReady();
+      xhr.abort();
+    },
+  };
 }
 
 /**
@@ -94,6 +175,7 @@ export async function query(input: AskQuestionInput): Promise<IntelligenceApiRes
     message: input.message,
     language: input.language,
     sessionId: input.sessionId,
+    runId: input.runId,
     // The backend's QueryBodySchema does not yet accept a `context` field — this is sent
     // pre-emptively so the backend can adopt it without a client change; until then it is ignored
     // server-side rather than rejected, since /api/ai/query does not use .strict().

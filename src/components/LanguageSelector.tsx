@@ -9,7 +9,7 @@ export default function LanguageSelector() {
 
   const options: { code: Language; label: string }[] = [
     { code: 'en', label: 'EN' },
-    { code: 'si', label: 'සිං' },
+    { code: 'si', label: 'සිංහල' },
     { code: 'ta', label: 'தமிழ்' },
   ];
 
@@ -46,9 +46,10 @@ const styles = StyleSheet.create({
   },
   pill: {
     paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 4,
+    paddingVertical: 8,
     borderRadius: theme.radii.sm - 1,
-    minWidth: 32,
+    minWidth: 44,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -60,7 +61,7 @@ const styles = StyleSheet.create({
   },
   pillText: {
     fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
+    fontSize: theme.fontSize.sm,
     color: theme.colors.davysGray,
   },
   pillTextActive: {

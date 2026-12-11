@@ -19,7 +19,7 @@ interface HistoryPredictionChartProps {
 export default function HistoryPredictionChart({
   history,
   prediction,
-  height = 200,
+  height = 240,
 }: HistoryPredictionChartProps) {
   const [width, setWidth] = useState(0);
 
@@ -55,17 +55,21 @@ export default function HistoryPredictionChart({
           height={height}
           adjustToWidth
           color={theme.colors.salmonPink}
-          color2={theme.colors.bittersweet}
-          thickness={2.5}
-          thickness2={2.5}
-          strokeDashArray2={[6, 4]}
+          color2={theme.colors.sandyBrown}
+          thickness={4}
+          thickness2={4}
+          strokeDashArray2={[8, 5]}
           areaChart
           startFillColor={theme.colors.salmonPink}
           endFillColor={theme.colors.white}
-          startOpacity={0.35}
-          endOpacity={0.05}
-          hideDataPoints
+          startOpacity={0.22}
+          endOpacity={0.02}
+          hideDataPoints={false}
+          dataPointsColor={theme.colors.salmonPink}
+          dataPointsRadius={5}
           hideDataPoints2={false}
+          dataPointsColor2={theme.colors.sandyBrown}
+          dataPointsRadius2={6}
           rulesType="dashed"
           rulesColor={theme.colors.border}
           yAxisColor={theme.colors.border}
@@ -73,7 +77,7 @@ export default function HistoryPredictionChart({
           yAxisTextStyle={axisTextStyle}
           xAxisLabelTextStyle={axisTextStyle}
           noOfSections={4}
-          formatYLabel={(label) => `Rs ${Number(label).toFixed(0)}`}
+          formatYLabel={(label) => `${Number(label).toFixed(0)}`}
         />
       ) : null}
     </View>
@@ -81,7 +85,7 @@ export default function HistoryPredictionChart({
 }
 
 const axisTextStyle = {
-  color: theme.colors.spanishGray,
-  fontSize: theme.fontSize.xs,
-  fontFamily: theme.fontFamily.regular,
+  color: theme.colors.eerieBlack,
+  fontSize: theme.fontSize.sm,
+  fontFamily: theme.fontFamily.medium,
 };

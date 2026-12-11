@@ -13,6 +13,7 @@ import DetailScreen from '../screens/DetailScreen';
 import AskAboutPriceScreen from '../screens/AskAboutPriceScreen';
 import { I18nProvider, useI18n } from '../i18n/I18nContext';
 import LanguageSelector from '../components/LanguageSelector';
+import { MarketProvider } from '../data/MarketContext';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -22,7 +23,7 @@ type IoniconName = ComponentProps<typeof Ionicons>['name'];
 const TAB_ICONS: Record<keyof MainTabParamList, { outline: IoniconName; filled: IoniconName; labelKey: string }> = {
   Home: { outline: 'home-outline', filled: 'home', labelKey: 'homeTab' },
   Prices: { outline: 'pricetags-outline', filled: 'pricetags', labelKey: 'pricesTab' },
-  Forecast: { outline: 'trending-up-outline', filled: 'trending-up', labelKey: 'forecastTab' },
+  Forecast: { outline: 'leaf-outline', filled: 'leaf', labelKey: 'forecastTab' },
   News: { outline: 'newspaper-outline', filled: 'newspaper', labelKey: 'newsTab' },
 };
 
@@ -109,7 +110,9 @@ function StackNavigation() {
 export default function RootNavigator() {
   return (
     <I18nProvider>
-      <StackNavigation />
+      <MarketProvider>
+        <StackNavigation />
+      </MarketProvider>
     </I18nProvider>
   );
 }
@@ -136,7 +139,7 @@ const styles = StyleSheet.create({
   iconBoxActive: {
     // A light, on-palette wash of the accent -- salmonPink itself is
     // reserved for the icon/text tint, never used as a large fill.
-    backgroundColor: 'rgba(255, 154, 173, 0.14)',
+    backgroundColor: 'rgba(31, 122, 77, 0.16)',
   },
   header: {
     backgroundColor: theme.colors.white,

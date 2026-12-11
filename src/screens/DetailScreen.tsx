@@ -1,462 +1,199 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Screen, { ScreenLoader } from '../components/Screen';
+import Screen from '../components/Screen';
 import EmptyState from '../components/EmptyState';
 import StatBox from '../components/StatBox';
-import HistoryPredictionChart from '../components/charts/HistoryPredictionChart';
+import PriceAreaChart from '../components/charts/PriceAreaChart';
+import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
-import { supabase } from '../utils/supabase';
-import { usePriceRealtime } from '../hooks/usePriceRealtime';
-import { addDays, formatFullDate, formatPrice, priceStats } from '../utils/format';
-import { FORECAST_SOURCE, fetchOptionEForecastFromSupabase, computeMobileFreshness, freshnessMessage, type MobileFreshness } from '../utils/forecastSource';
-import type { Market, Prediction, Price } from '../types/db';
+import { useMarket } from '../data/MarketContext';
+import { fetchHistory, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
+import { formatFullDate, formatPrice, priceStats } from '../utils/format';
+import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 import { getCropIconComponent } from '../components/icons/CropIcons';
+
+const WINDOWS = [
+  { days: 30, label: 'window30' },
+  { days: 90, label: 'window90' },
+  { days: 365, label: 'window365' },
+] as const;
 
 export default function DetailScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Detail'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { commodityId, commodityName, marketName } = route.params;
   const { t, language } = useI18n();
+  const { markets, marketId, ready, select } = useMarket();
 
-  const [markets, setMarkets] = useState<Market[]>([]);
-  const [selectedMarketId, setSelectedMarketId] = useState<number | null>(null);
-  const [unit, setUnit] = useState<string | null>(null);
+  const [windowDays, setWindowDays] = useState<30 | 90 | 365>(30);
   const [history, setHistory] = useState<Price[]>([]);
-  const [prediction, setPrediction] = useState<Prediction[]>([]);
-  const [forecastFreshness, setForecastFreshness] = useState<MobileFreshness | null>(null);
-  const [forecastExplanation, setForecastExplanation] = useState<{
-    strategy: string;
-    routingReason: string | null;
-    reliabilityClass: string | null;
-    validationStatus: string | null;
-  } | null>(null);
-  const [forecastError, setForecastError] = useState<'NETWORK_ERROR' | 'DATABASE_ERROR' | null>(null);
+  const [season, setSeason] = useState<SeasonCompare | null>(null);
+  const [unit, setUnit] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
 
-  const selectedMarketIdRef = useRef<number | null>(null);
-
-  const localizedCropName = t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName);
+  const localizedName = t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName);
   const { component: CropSvgIcon, bg: avatarBg } = getCropIconComponent(commodityName);
 
-  const loadHistory = useCallback(
-    async (marketId: number) => {
-      const { data } = await supabase
-        .from('price')
-        .select('*')
-        .eq('commodity_id', commodityId)
-        .eq('market_id', marketId)
-        .order('date', { ascending: false })
-        .limit(30);
-      setHistory((data ?? []).slice().reverse());
-    },
-    [commodityId]
-  );
-
-  // Phase 38: behind the existing FORECAST_SOURCE flag (mobile/src/utils/forecastSource.ts).
-  // Default is 'legacy_supabase' -- this branch is OPTION_E_ENABLED = false
-  // until a human explicitly validates the Option E path end-to-end and
-  // flips EXPO_PUBLIC_FORECAST_SOURCE. Both branches populate the exact
-  // same `Prediction[]` shape the rest of this component already renders
-  // (chart, stats, advisory text) -- the data-transformation layer, not a
-  // UI rewrite. If Option E has no ACTIVE forecast yet for this pair, the
-  // result is an empty array (the existing empty-state handling below
-  // already covers `prediction.length === 0`) -- never a silent fallback
-  // to GRU's `prediction` table.
-  const loadPredictionLegacyGru = useCallback(
-    async (marketId: number) => {
-      const { data } = await supabase
-        .from('prediction')
-        .select('*')
-        .eq('commodity_id', commodityId)
-        .eq('market_id', marketId)
-        .order('model_date', { ascending: false })
-        .limit(7);
-      const rows = (data ?? []) as Prediction[];
-      const latest = rows[0]?.model_date ?? null;
-      return latest
-        ? rows.filter((r) => r.model_date === latest).sort((a, b) => a.horizon_day - b.horizon_day)
-        : [];
-    },
-    [commodityId]
-  );
-
-  const loadPredictionOptionE = useCallback(
-    async (marketId: number): Promise<Prediction[]> => {
-      // Cast at the boundary: `supabase` is a fully-generic SupabaseClient<Database>
-      // whose chained builder types TypeScript cannot cheaply structurally
-      // match against forecastSource.ts's minimal SupabaseLike interface
-      // (causes "Type instantiation is excessively deep"). The runtime
-      // shape (.from().select().eq().eq().eq()) is identical either way.
-      const rows = await fetchOptionEForecastFromSupabase(supabase as unknown as Parameters<typeof fetchOptionEForecastFromSupabase>[0], {
-        commodityId,
-        marketId,
-      });
-
-      if (rows.length === 0) {
-        setForecastFreshness(null);
-        setForecastExplanation(null);
-        return [];
-      }
-
-      // Phase 40: never display a STALE forecast as current. forecast_date
-      // is shared across every horizon row for one generation, so freshness
-      // is computed once from the first row.
-      const freshness = computeMobileFreshness(rows[0].forecast_date, rows[0].source_id);
-      setForecastFreshness(freshness);
-
-      // Phase 41: explainability -- strategy/routing_reason/reliability_class/
-      // validation_status are real columns already present on the row
-      // (src/forecasting/router.py's own certified output, persisted by
-      // forecast_writer.py). No new predictive claim is made here -- this
-      // is a passthrough of what the certified router already decided.
-      setForecastExplanation({
-        strategy: rows[0].strategy,
-        routingReason: rows[0].routing_reason,
-        reliabilityClass: rows[0].reliability_class,
-        validationStatus: rows[0].validation_status,
-      });
-
-      if (freshness === 'STALE') {
-        return [];
-      }
-
-      // Map forecast_predictions' shape into the existing Prediction shape
-      // (model_date/horizon_day/price_avg) so the chart/stats/advisory
-      // logic below needs no changes to consume either source.
-      return rows.map((r) => ({
-        id: 0,
-        commodity_id: r.commodity_id,
-        market_id: r.market_id,
-        model_date: r.forecast_date,
-        horizon_day: r.horizon_day,
-        price_low: null,
-        price_high: null,
-        price_avg: r.predicted_price_avg,
-        created_at: r.created_at,
-      }));
-    },
-    [commodityId]
-  );
-
-  const loadPrediction = useCallback(
-    async (marketId: number) => {
-      if (FORECAST_SOURCE !== 'option_e_supabase') {
-        setForecastFreshness(null);
-        const rows = await loadPredictionLegacyGru(marketId);
-        setPrediction(rows);
-        return;
-      }
-      // Phase 41: previously any thrown error here (network failure, RLS
-      // denial, malformed response) was unhandled -- the screen would
-      // stay in `loading` state forever with no user-visible feedback,
-      // never a crash but also never a real error state. Real gap, real
-      // fix, scoped to the new Option E path only (the legacy path is
-      // left exactly as it has run in production, unchanged).
-      setForecastError(null);
-      try {
-        const rows = await loadPredictionOptionE(marketId);
-        setPrediction(rows);
-      } catch (e) {
-        const message = String((e as Error)?.message ?? e);
-        setForecastError(/network|fetch/i.test(message) ? 'NETWORK_ERROR' : 'DATABASE_ERROR');
-        setPrediction([]);
-        setForecastFreshness(null);
-        setForecastExplanation(null);
-      }
-    },
-    [loadPredictionOptionE, loadPredictionLegacyGru]
-  );
+  useEffect(() => {
+    if (!ready || marketId != null || !marketName) return;
+    const match = markets.find((market) => market.name === marketName);
+    if (match) select(match.id);
+  }, [ready, marketId, marketName, markets, select]);
 
   const load = useCallback(
-    async (marketId?: number) => {
-      const { data: marketsData } = await supabase.from('market').select('*').order('name');
-      const marketList = marketsData ?? [];
-      setMarkets(marketList);
-
-      const targetId =
-        marketId ??
-        selectedMarketIdRef.current ??
-        (marketName ? marketList.find((m) => m.name === marketName)?.id : undefined) ??
-        marketList[0]?.id ??
-        null;
-      setSelectedMarketId(targetId);
-      selectedMarketIdRef.current = targetId;
-
-      const { data: commodityData } = await supabase
-        .from('commodity')
-        .select('unit')
-        .eq('id', commodityId)
-        .maybeSingle();
-      setUnit(commodityData?.unit ?? null);
-
-      if (targetId != null) {
-        await Promise.all([loadHistory(targetId), loadPrediction(targetId)]);
-      } else {
-        setHistory([]);
-        setPrediction([]);
+    async (mode: 'load' | 'refresh') => {
+      if (marketId == null) {
+        setLoading(false);
+        return;
+      }
+      if (mode === 'refresh') setRefreshing(true);
+      try {
+        const rows = await fetchHistory(commodityId, marketId, windowDays);
+        setHistory(rows);
+        setUnit(rows[rows.length - 1]?.unit ?? null);
+        const anchor = rows[rows.length - 1]?.date ?? new Date().toISOString().slice(0, 10);
+        const [compared] = await fetchSeasonCompare(marketId, [commodityId], anchor);
+        setSeason(compared ?? null);
+        setError(false);
+      } catch {
+        setError(true);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
     },
-    [commodityId, marketName, loadHistory, loadPrediction]
+    [commodityId, marketId, windowDays]
   );
 
   useEffect(() => {
-    (async () => {
-      await load();
-      setLoading(false);
-    })();
-  }, [load]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load(selectedMarketIdRef.current ?? undefined);
-    setRefreshing(false);
-  }, [load]);
-
-  const selectMarket = useCallback(
-    (m: Market) => {
-      setSelectedMarketId(m.id);
-      selectedMarketIdRef.current = m.id;
-      load(m.id);
-    },
-    [load]
-  );
-
-  usePriceRealtime((price) => {
-    if (price.commodity_id !== commodityId) return;
-    if (price.market_id !== selectedMarketIdRef.current) return;
-    setHistory((prev) => {
-      if (prev.some((p) => p.date === price.date)) return prev;
-      const next = [...prev, price].sort((a, b) => a.date.localeCompare(b.date));
-      return next.slice(-30);
-    });
-  });
-
-  const selectedMarket = useMemo(
-    () => markets.find((m) => m.id === selectedMarketId) ?? null,
-    [markets, selectedMarketId]
-  );
+    if (!ready || marketId == null) return;
+    setHistory([]);
+    setSeason(null);
+    setLoading(true);
+    load('load');
+  }, [ready, marketId, load]);
 
   const stats = useMemo(() => priceStats(history), [history]);
+  const latest = history[history.length - 1] ?? null;
+  const previous = history.length > 1 ? history[history.length - 2] : null;
+  const change = latest && previous ? latest.price_avg - previous.price_avg : null;
+  const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
 
-  const chartItems = useMemo(
-    () => ({
-      history: history.map((p) => ({ date: p.date, value: p.price_avg })),
-      // A missing predicted price must never be plotted as 0 -- that would
-      // draw a fake drop-to-zero point on the chart. Points with no real
-      // value are dropped from the series instead of faked.
-      prediction: prediction
-        .filter((p) => p.price_avg != null)
-        .map((p) => ({
-          date: addDays(p.model_date, p.horizon_day),
-          value: p.price_avg as number,
-        })),
-    }),
-    [history, prediction]
-  );
-
-  const advisoryText = useMemo(() => {
-    if (prediction.length === 0) return null;
-    const lastPred = prediction[prediction.length - 1]?.price_avg ?? 0;
-    const firstHist = history[history.length - 1]?.price_avg ?? lastPred;
-    const diff = lastPred - firstHist;
-
-    if (language === 'si') {
-      return diff > 0
-        ? `💡 ගොවි උපදෙස: ඉදිරි දින 7 තුළ ${localizedCropName} මිල රු. ${Math.round(lastPred)} දක්වා ඉහළ යා හැක. අස්වැන්න වෙළඳපොළට යැවීම සඳහා සුදුසු කාලයයි.`
-        : `💡 ගොවි උපදෙස: ඉදිරි දින 7 තුළ මිල රු. ${Math.round(lastPred)} මට්ටමේ පවතිනු ඇතැයි ගණන් බලා ඇත.`;
-    } else if (language === 'ta') {
-      return diff > 0
-        ? `💡 விவசாயி ஆலோசனை: அடுத்த 7 நாட்களில் ${localizedCropName} விலை ரூ. ${Math.round(lastPred)} வரை உயர வாய்ப்புள்ளது.`
-        : `💡 விவசாயி ஆலோசனை: அடுத்த 7 நாட்களில் விலை ரூ. ${Math.round(lastPred)} மட்டத்தில் இருக்கும் எனக் கணிக்கப்பட்டுள்ளது.`;
+  const seasonLine = useMemo(() => {
+    if (!season || season.recentAvg == null || season.lastYearAvg == null || season.lastYearCount === 0) {
+      return t('noLastYear');
     }
-
-    // Phase 38 / Part 6: never label a forecast "GRU Model" when it wasn't
-    // produced by GRU. This text is legacy-path-only wording; while
-    // FORECAST_SOURCE stays 'legacy_supabase' (the default), it is
-    // unchanged from before this phase.
-    const modelLabel = FORECAST_SOURCE === 'option_e_supabase' ? 'Option E forecast' : 'GRU Model';
-    return diff > 0
-      ? `💡 Farmer Advisory: ${modelLabel} projects ${localizedCropName} price rising towards Rs. ${Math.round(lastPred)}/kg in the next 7 days. Favorable time for market delivery.`
-      : `💡 Farmer Advisory: Prices are projected to stabilize around Rs. ${Math.round(lastPred)}/kg over the coming 7 days.`;
-  }, [prediction, history, language, localizedCropName]);
+    const diff = Math.round(season.recentAvg - season.lastYearAvg);
+    const direction = diff > 0 ? t('upLabel') : diff < 0 ? t('downLabel') : t('sameLabel');
+    return `${t('thisPeriod')} ${formatPrice(season.recentAvg)} · ${t('lastYear')} ${formatPrice(season.lastYearAvg)} · ${t('difference')} ${formatPrice(Math.abs(diff))} ${direction}`;
+  }, [season, t]);
 
   return (
-    <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={onRefresh} showTopBar={false}>
-      {/* Visual Crop Avatar Header Bar */}
-      <View style={styles.cropHeaderRow}>
-        <View style={[styles.avatarBox, { backgroundColor: avatarBg }]}>
+    <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={() => load('refresh')} showTopBar={false}>
+      <View style={styles.headerRow}>
+        <View style={[styles.avatar, { backgroundColor: avatarBg }]}>
           <CropSvgIcon size={34} />
         </View>
-        <View style={styles.cropTitleBox}>
-          <Text style={styles.heading}>{localizedCropName}</Text>
-          {localizedCropName !== commodityName && (
-            <Text style={styles.originalName}>{commodityName}</Text>
-          )}
+        <View style={styles.headerText}>
+          <Text style={styles.heading}>{localizedName}</Text>
+          {localizedName !== commodityName ? <Text style={styles.original}>{commodityName}</Text> : null}
           <Text style={styles.subheading}>
-            {[unit ?? t('unitKg'), selectedMarket?.name].filter(Boolean).join(' · ')}
+            {[unit ?? t('unitKg'), selectedMarket?.name, latest ? formatFullDate(latest.date, language) : null]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
         </View>
       </View>
 
-      {/* Advisory Banner */}
-      {advisoryText && (
-        <View style={styles.advisoryCard}>
-          <Text style={styles.advisoryText}>{advisoryText}</Text>
-        </View>
-      )}
+      <Text style={styles.honest}>{t('notAForecast')}</Text>
 
-      <Pressable
-        style={styles.askButton}
-        onPress={() =>
-          navigation.navigate('AskAboutPrice', {
-            commodityId,
-            commodityName,
-            marketId: selectedMarket?.id,
-            marketName: selectedMarket?.name,
-            price: history[history.length - 1]?.price_avg ?? undefined,
-            unit: unit ?? undefined,
-            observedDate: history[history.length - 1]?.date,
-          })
-        }
-      >
-        <Ionicons name="sparkles-outline" size={theme.fontSize.md} color={theme.colors.salmonPink} />
-        <Text style={styles.askButtonText}>{t('askAboutPriceButton', 'Ask about this price')}</Text>
-      </Pressable>
-      {/* Phase 41: explicit error state -- never leaves the screen silently
-          stuck in a loading spinner when the Option E query genuinely fails. */}
-      {FORECAST_SOURCE === 'option_e_supabase' && forecastError && (
-        <View style={styles.alertCard}>
-          <Text style={styles.alertText}>
-            {forecastError === 'NETWORK_ERROR'
-              ? t('forecastNetworkError', 'Unable to reach the network. Forecast could not be loaded.')
-              : t('forecastDatabaseError', 'Forecast could not be loaded right now. Please try again.')}
-          </Text>
-        </View>
-      )}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+        {markets.map((market) => {
+          const active = market.id === marketId;
+          return (
+            <Pressable key={market.id} onPress={() => select(market.id)} style={[styles.pill, active && styles.pillActive]}>
+              <Text style={[styles.pillText, active && styles.pillTextActive]}>{market.name}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
-      {/* Phase 40: explicit unavailable state -- never silently show nothing
-          when a forecast exists but is too stale to display, and never show
-          it as if it were current. */}
-      {FORECAST_SOURCE === 'option_e_supabase' && !forecastError && forecastFreshness === 'STALE' && (
-        <View style={styles.alertCard}>
-          <Text style={styles.alertText}>
-            {t('forecastUnavailableStale', 'Forecast unavailable — source data for this product has not updated recently.')}
-          </Text>
-        </View>
-      )}
+      <View style={styles.windowRow}>
+        {WINDOWS.map((item) => {
+          const active = windowDays === item.days;
+          return (
+            <Pressable
+              key={item.days}
+              onPress={() => setWindowDays(item.days)}
+              style={[styles.pill, active && styles.pillActive]}
+            >
+              <Text style={[styles.pillText, active && styles.pillTextActive]}>{t(item.label)}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
-      {/* Phase 41: explainability -- evidence-backed passthrough only, no
-          new predictive claims, never shown for a STALE (unavailable)
-          forecast. */}
-      {FORECAST_SOURCE === 'option_e_supabase' && forecastFreshness !== 'STALE' && forecastExplanation && (
-        <View style={styles.infoCard}>
-          <Text style={styles.explanationLine}>
-            {t('forecastStrategyLabel', 'Strategy')}: {forecastExplanation.strategy}
-          </Text>
-          {forecastExplanation.reliabilityClass && (
-            <Text style={styles.explanationLine}>
-              {t('forecastReliabilityLabel', 'Reliability')}: {forecastExplanation.reliabilityClass}
-            </Text>
-          )}
-          {forecastExplanation.validationStatus && (
-            <Text style={styles.explanationLine}>
-              {t('forecastValidationLabel', 'Validation status')}: {forecastExplanation.validationStatus}
-            </Text>
-          )}
-          {forecastExplanation.routingReason && (
-            <Text style={styles.explanationLine}>{forecastExplanation.routingReason}</Text>
-          )}
-          {forecastFreshness && forecastFreshness !== 'FRESH' && (
-            <Text style={styles.explanationLine}>{freshnessMessage(forecastFreshness)}</Text>
-          )}
-        </View>
-      )}
-
-      {markets.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chips}
-          style={styles.chipsWrap}
-        >
-          {markets.map((m) => {
-            const active = m.id === selectedMarketId;
-            return (
-              <Pressable
-                key={m.id}
-                onPress={() => selectMarket(m)}
-                hitSlop={8}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>{m.name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-
-      {loading ? (
-        <ScreenLoader />
-      ) : history.length === 0 && prediction.length === 0 ? (
+      {loading && history.length === 0 ? (
+        <PriceListSkeleton />
+      ) : error && history.length === 0 ? (
         <EmptyState
-          icon="bar-chart-outline"
-          title="No price history yet"
-          message="Price history and forecasts for this commodity will appear here once data is available."
+          icon="cloud-offline-outline"
+          title={t('loadFailed')}
+          message={t('pullToRetry')}
+          actionLabel={t('tryAgain')}
+          onActionPress={() => load('refresh')}
         />
+      ) : history.length === 0 ? (
+        <EmptyState icon="bar-chart-outline" title={t('noHistory')} message={t('officialNote')} />
       ) : (
         <>
           <View style={styles.statsRow}>
-            <StatBox label={t('lowestPrice')} value={formatPrice(stats.low)} color={theme.colors.oceanGreen} />
-            <StatBox
-              label={t('averagePrice')}
-              value={formatPrice(stats.avg)}
-              color={theme.colors.salmonPink}
-            />
-            <StatBox
-              label={t('highestPrice')}
-              value={formatPrice(stats.high)}
-              color={theme.colors.bittersweet}
-            />
+            <StatBox label={t('lowestPrice')} value={formatPrice(stats.low)} />
+            <StatBox label={t('averagePrice')} value={formatPrice(stats.avg)} color={theme.colors.salmonPink} />
+            <StatBox label={t('highestPrice')} value={formatPrice(stats.high)} />
           </View>
+
+          {change != null ? (
+            <Text style={styles.change}>
+              {t('sinceLastMarket')}: {formatPrice(Math.abs(change))}{' '}
+              {change > 0 ? t('upLabel') : change < 0 ? t('downLabel') : t('sameLabel')}
+            </Text>
+          ) : null}
 
           <View style={styles.card}>
-            <View style={styles.legend}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendLine, { backgroundColor: theme.colors.salmonPink }]} />
-                <Text style={styles.legendText}>{t('days30')}</Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendLine, styles.legendDashed]} />
-                <Text style={styles.legendText}>{t('forecastTab')}</Text>
-              </View>
-            </View>
-            <HistoryPredictionChart
-              history={chartItems.history}
-              prediction={chartItems.prediction}
-            />
+            <PriceAreaChart items={history.map((row) => ({ value: row.price_avg, date: row.date }))} />
           </View>
 
-          {prediction.length > 0 ? (
-            <View style={styles.note}>
-              <Ionicons
-                name="information-circle-outline"
-                size={theme.fontSize.md}
-                color={theme.colors.sonicSilver}
-              />
-              <Text style={styles.noteText}>
-                {FORECAST_SOURCE === 'option_e_supabase'
-                  ? "Dashed line shows the forecast horizon from "
-                  : "Dashed line shows the GRU model's 7-day forecast from "}
-                {formatFullDate(prediction[0].model_date)}.
-              </Text>
-            </View>
-          ) : null}
+          <View style={styles.seasonCard}>
+            <Text style={styles.seasonTitle}>{t('seasonTitle')}</Text>
+            <Text style={styles.seasonBody}>{seasonLine}</Text>
+            <Text style={styles.seasonNote}>{t('seasonSubtitle')}</Text>
+          </View>
+
+          <Pressable
+            style={styles.askButton}
+            onPress={() =>
+              navigation.navigate('AskAboutPrice', {
+                commodityId,
+                commodityName,
+                marketId: selectedMarket?.id,
+                marketName: selectedMarket?.name,
+                price: latest?.price_avg,
+                unit: unit ?? undefined,
+                observedDate: latest?.date,
+              })
+            }
+          >
+            <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.white} />
+            <Text style={styles.askButtonText}>{t('askAboutPriceButton')}</Text>
+          </Pressable>
         </>
       )}
     </Screen>
@@ -464,13 +201,13 @@ export default function DetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  cropHeaderRow: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: theme.spacing.sm,
     marginTop: theme.spacing.xs,
   },
-  avatarBox: {
+  avatar: {
     width: 60,
     height: 60,
     borderRadius: theme.radii.md,
@@ -478,115 +215,69 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: theme.spacing.md,
   },
-  cropTitleBox: {
-    flex: 1,
-  },
+  headerText: { flex: 1 },
   heading: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xl,
     color: theme.colors.eerieBlack,
-    lineHeight: 24,
   },
-  originalName: {
+  original: {
     fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
+    fontSize: theme.fontSize.sm,
     color: theme.colors.sonicSilver,
   },
   subheading: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.davysGray,
-    marginTop: 2,
-    textTransform: 'uppercase',
-  },
-  advisoryCard: {
-    backgroundColor: 'rgba(255, 154, 173, 0.12)',
-    borderColor: theme.colors.salmonPink,
-    borderWidth: 1,
-    borderRadius: theme.radii.md,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-  },
-  advisoryText: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs + 1,
-    color: theme.colors.eerieBlack,
-    lineHeight: 18,
-  },
-  askButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.sm,
-    borderWidth: 1,
-    borderColor: theme.colors.salmonPink,
-    borderRadius: theme.radii.md,
-    paddingVertical: theme.spacing.sm + 2,
-    marginBottom: theme.spacing.md,
-  },
-  askButtonText: {
-    fontFamily: theme.fontFamily.semibold,
+    fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.salmonPink,
+    color: theme.colors.onyx,
+    marginTop: 2,
   },
-  alertCard: {
-    backgroundColor: 'rgba(255, 102, 102, 0.10)',
-    borderColor: theme.colors.bittersweet,
-    borderWidth: 1,
-    borderRadius: theme.radii.md,
-    padding: theme.spacing.md,
+  honest: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.onyx,
+    lineHeight: 24,
     marginBottom: theme.spacing.md,
   },
-  alertText: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs + 1,
-    color: theme.colors.bittersweet,
-    lineHeight: 18,
-  },
-  infoCard: {
-    backgroundColor: theme.colors.cultured,
-    borderColor: theme.colors.border,
-    borderWidth: 1,
-    borderRadius: theme.radii.md,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-  },
-  explanationLine: {
-    fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.sonicSilver,
-    lineHeight: 16,
-  },
-  chipsWrap: {
+  pills: {
+    gap: theme.spacing.sm,
     marginBottom: theme.spacing.sm,
   },
-  chips: {
+  windowRow: {
     flexDirection: 'row',
     gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
+    marginBottom: theme.spacing.md,
   },
-  chip: {
+  pill: {
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.sm,
+    borderRadius: theme.radii.md,
     backgroundColor: theme.colors.cultured,
+    minHeight: 44,
+    justifyContent: 'center',
   },
-  chipActive: {
+  pillActive: {
     backgroundColor: theme.colors.salmonPink,
   },
-  chipLabel: {
+  pillText: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
     color: theme.colors.davysGray,
   },
-  chipLabelActive: {
+  pillTextActive: {
+    fontFamily: theme.fontFamily.bold,
     color: theme.colors.white,
   },
   statsRow: {
     flexDirection: 'row',
     gap: theme.spacing.sm,
-    marginTop: theme.spacing.sm,
-    marginBottom: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+  },
+  change: {
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.eerieBlack,
+    marginBottom: theme.spacing.md,
   },
   card: {
     backgroundColor: theme.colors.white,
@@ -594,45 +285,46 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
-    ...theme.shadows.card,
-  },
-  legend: {
-    flexDirection: 'row',
-    gap: theme.spacing.lg,
     marginBottom: theme.spacing.md,
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  seasonCard: {
+    backgroundColor: theme.colors.cultured,
+    borderRadius: theme.radii.md,
+    padding: theme.spacing.md,
+    marginBottom: theme.spacing.md,
   },
-  legendLine: {
-    width: 22,
-    height: 4,
-    borderRadius: 2,
-    marginRight: theme.spacing.xs,
+  seasonTitle: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.lg,
+    color: theme.colors.eerieBlack,
+    marginBottom: theme.spacing.xs,
   },
-  legendDashed: {
-    borderWidth: 1,
-    borderColor: theme.colors.bittersweet,
-    borderStyle: 'dashed',
-    backgroundColor: 'transparent',
-  },
-  legendText: {
+  seasonBody: {
     fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.sonicSilver,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.eerieBlack,
+    lineHeight: 28,
   },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: theme.spacing.sm,
-    marginTop: theme.spacing.md,
-  },
-  noteText: {
-    flex: 1,
+  seasonNote: {
     fontFamily: theme.fontFamily.regular,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.sonicSilver,
-    lineHeight: 20,
+    color: theme.colors.onyx,
+    lineHeight: 24,
+    marginTop: theme.spacing.sm,
+  },
+  askButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.salmonPink,
+    borderRadius: theme.radii.md,
+    minHeight: 52,
+    marginBottom: theme.spacing.lg,
+  },
+  askButtonText: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.white,
   },
 });

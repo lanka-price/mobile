@@ -44,7 +44,7 @@ export default function Screen({
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
             <View style={styles.brandBadge}>
-              <Text style={styles.brandBadgeText}>LP</Text>
+              <Text style={styles.brandBadgeText}>🌿</Text>
             </View>
             <View>
               <Text style={styles.brandName}>{t('appName')}</Text>
@@ -122,28 +122,26 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
   },
   brandBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: theme.radii.sm,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: theme.colors.salmonPink,
     alignItems: 'center',
     justifyContent: 'center',
   },
   brandBadgeText: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.white,
+    fontSize: 22,
   },
   brandName: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.sm,
+    fontSize: theme.fontSize.lg,
     color: theme.colors.eerieBlack,
-    lineHeight: 16,
+    lineHeight: 28,
   },
   brandTagline: {
     fontFamily: theme.fontFamily.regular,
-    fontSize: 9,
-    color: theme.colors.sonicSilver,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.onyx,
   },
   content: {
     padding: theme.spacing.lg,

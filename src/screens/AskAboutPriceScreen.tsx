@@ -4,7 +4,7 @@ import { useRoute, RouteProp } from '@react-navigation/native';
 import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
-import { query } from '../services/intelligenceApi';
+import { query, watchAgentTasks, type AgentStep } from '../services/intelligenceApi';
 import type { RootStackParamList } from '../navigation/types';
 import type {
   AnswerResponse,
@@ -19,9 +19,9 @@ import type {
 
 type ViewState =
   | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'answered'; result: QueryResult }
-  | { kind: 'error'; message: string };
+  | { kind: 'working'; steps: AgentStep[] }
+  | { kind: 'answered'; result: QueryResult; steps: AgentStep[] }
+  | { kind: 'error'; message: string; steps: AgentStep[] };
 
 export default function AskAboutPriceScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'AskAboutPrice'>>();
@@ -29,6 +29,7 @@ export default function AskAboutPriceScreen() {
   const { t, language } = useI18n();
 
   const [question, setQuestion] = useState('');
+  const [sessionId, setSessionId] = useState<string | undefined>();
   const [state, setState] = useState<ViewState>({ kind: 'idle' });
 
   const suggestions = [
@@ -41,12 +42,23 @@ export default function AskAboutPriceScreen() {
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      setState({ kind: 'loading' });
+      setQuestion(trimmed);
+      setState({ kind: 'working', steps: [] });
+      const runId = `run_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const watch = watchAgentTasks(runId, (steps) => {
+        setState((current) =>
+          current.kind === 'idle' ? current : { ...current, steps }
+        );
+      });
+      await watch.ready;
       const result = await query({
         message: trimmed,
         language,
-        context: { commodityId, marketId },
+        sessionId,
+        runId,
+        context: commodityId != null ? { commodityId, marketId } : undefined,
       });
+      setTimeout(() => watch.stop(), 800);
 
       if (!result.ok) {
         // Phase 1 has no login (see docs/public-ai-access.md) — asking a question never requires
@@ -66,18 +78,31 @@ export default function AskAboutPriceScreen() {
             : result.kind === 'NETWORK_ERROR'
             ? t('askNetworkError', 'Unable to reach the network. Please check your connection.')
             : t('askUnknownError', 'Something went wrong answering that question.');
-        setState({ kind: 'error', message });
+        setState((current) => ({
+          kind: 'error',
+          message,
+          steps: (current.kind === 'working' ? current.steps : []).map((step) =>
+            step.status === 'running' ? { ...step, status: 'failed' as const } : step
+          ),
+        }));
         return;
       }
-      setState({ kind: 'answered', result: result.data });
+      if (result.data.sessionId) setSessionId(result.data.sessionId);
+      setState((current) => ({
+        kind: 'answered',
+        result: result.data,
+        steps: (current.kind === 'working' ? current.steps : []).map((step) =>
+          step.status === 'running' || step.status === 'pending' ? { ...step, status: 'complete' as const } : step
+        ),
+      }));
     },
-    [commodityId, marketId, language, t]
+    [commodityId, marketId, language, sessionId, t]
   );
 
   return (
     <Screen edges={['bottom', 'left', 'right']} showTopBar={false}>
       <View style={styles.contextCard}>
-        <Text style={styles.contextTitle}>{commodityName}</Text>
+        <Text style={styles.contextTitle}>{commodityName ?? t('askTitleGeneral')}</Text>
         <Text style={styles.contextSubtitle}>
           {[marketName, price != null ? `Rs ${price}${unit ? `/${unit}` : ''}` : null, observedDate ? `· ${observedDate}` : null]
             .filter(Boolean)
@@ -90,13 +115,13 @@ export default function AskAboutPriceScreen() {
           style={styles.input}
           value={question}
           onChangeText={setQuestion}
-          placeholder={t('askPlaceholder', 'Ask about this price…')}
+          placeholder={commodityName ? t('askPlaceholder', 'Ask about this price…') : t('askGeneralPlaceholder')}
           placeholderTextColor={theme.colors.spanishGray}
           multiline
         />
         <Pressable
           style={[styles.sendButton, !question.trim() && styles.sendButtonDisabled]}
-          disabled={!question.trim() || state.kind === 'loading'}
+          disabled={!question.trim() || state.kind === 'working'}
           onPress={() => ask(question)}
         >
           <Text style={styles.sendButtonText}>{t('askSend', 'Ask')}</Text>
@@ -111,21 +136,66 @@ export default function AskAboutPriceScreen() {
         ))}
       </ScrollView>
 
-      {state.kind === 'loading' && (
-        <View style={styles.centerBox}>
-          <ActivityIndicator color={theme.colors.salmonPink} />
-          <Text style={styles.loadingText}>{t('askThinking', 'Checking verified price data and evidence…')}</Text>
-        </View>
-      )}
+      {state.kind === 'working' && <TaskList steps={state.steps} t={t} />}
 
       {state.kind === 'error' && (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorText}>{state.message}</Text>
+        <View>
+          {state.steps.length > 0 ? <TaskList steps={state.steps} t={t} /> : null}
+          <View style={styles.errorCard}>
+            <Text style={styles.errorText}>{state.message}</Text>
+            <Pressable style={styles.retryButton} onPress={() => ask(question)}>
+              <Text style={styles.retryText}>{t('askRetry')}</Text>
+            </Pressable>
+          </View>
         </View>
       )}
 
-      {state.kind === 'answered' && <AnswerView result={state.result} t={t} />}
+      {state.kind === 'answered' && (
+        <View>
+          {state.steps.length > 0 ? <TaskList steps={state.steps} t={t} /> : null}
+          <AnswerView result={state.result} t={t} />
+        </View>
+      )}
     </Screen>
+  );
+}
+
+function taskLabel(step: AgentStep, t: (key: string, d?: string) => string): string {
+  const translated = t(`task_${step.type}`);
+  if (translated !== `task_${step.type}`) return translated;
+  return step.goal || t('taskWorking');
+}
+
+function TaskList({ steps, t }: { steps: AgentStep[]; t: (key: string, d?: string) => string }) {
+  if (steps.length === 0) {
+    return (
+      <View style={styles.planCard}>
+        <ActivityIndicator color={theme.colors.salmonPink} />
+        <Text style={styles.stepTitle}>{t('taskWorking')}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.planCard}>
+      <Text style={styles.stepTitle}>{t('taskListTitle')}</Text>
+      {steps.map((step) => {
+        const mark = step.status === 'complete' ? '✓' : step.status === 'failed' ? '✕' : step.status === 'running' ? '…' : '•';
+        return (
+          <Text
+            key={step.id}
+            style={[
+              styles.planLine,
+              step.status === 'running' && styles.planLineActive,
+              step.status === 'failed' && styles.planLineFailed,
+              step.status === 'complete' && styles.planLineDone,
+            ]}
+          >
+            {mark} {taskLabel(step, t)}
+          </Text>
+        );
+      })}
+    </View>
   );
 }
 
@@ -179,23 +249,29 @@ function AnswerView({ result, t }: { result: QueryResult; t: (key: string, d?: s
     const r = response as ResearchResponse;
     const insufficientEvidence = r.unresolvedQuestions.length > 0;
     return (
-      <View style={styles.answerCard}>
-        <Text style={styles.answerBody}>{r.summary}</Text>
-        {insufficientEvidence && (
-          <Text style={styles.evidenceGapText}>
-            {t(
-              'insufficientEvidence',
-              "We found what changed, but there isn't enough reliable evidence yet to confirm exactly why."
-            )}
-          </Text>
-        )}
-        {(r.sourceCards ?? []).map((source) => (
-          <View key={source.id} style={styles.sourceCard}>
-            <Text style={styles.sourceOrg}>{source.organization}</Text>
-            <Text style={styles.sourceTitle}>{source.title}</Text>
-            {source.publishedDate && <Text style={styles.sourceMeta}>{source.publishedDate}</Text>}
-          </View>
-        ))}
+      <View>
+        <View style={styles.answerCard}>
+          <Text style={styles.stepTitle}>{t('answerTitle', 'The answer')}</Text>
+          <Text style={styles.answerBody}>{r.summary}</Text>
+          {(r.keyFindings ?? []).slice(0, 3).map((finding) => (
+            <Text key={finding} style={styles.planLine}>{`• ${finding}`}</Text>
+          ))}
+          {insufficientEvidence && (
+            <Text style={styles.evidenceGapText}>
+              {t(
+                'insufficientEvidence',
+                "We found what changed, but there isn't enough reliable evidence yet to confirm exactly why."
+              )}
+            </Text>
+          )}
+          {(r.sourceCards ?? []).slice(0, 3).map((source) => (
+            <View key={source.id} style={styles.sourceCard}>
+              <Text style={styles.sourceOrg}>{source.organization}</Text>
+              <Text style={styles.sourceTitle}>{source.title}</Text>
+              {source.publishedDate && <Text style={styles.sourceMeta}>{source.publishedDate}</Text>}
+            </View>
+          ))}
+        </View>
       </View>
     );
   }
@@ -253,7 +329,8 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.regular,
     fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,
-    maxHeight: 96,
+    minHeight: 56,
+    maxHeight: 120,
   },
   sendButton: {
     backgroundColor: theme.colors.salmonPink,
@@ -303,8 +380,24 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.sm,
+    fontSize: theme.fontSize.md,
     color: theme.colors.bittersweet,
+    lineHeight: 26,
+  },
+  retryButton: {
+    marginTop: theme.spacing.md,
+    alignSelf: 'flex-start',
+    backgroundColor: theme.colors.salmonPink,
+    borderRadius: theme.radii.md,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.sm,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  retryText: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.white,
   },
   answerCard: {
     backgroundColor: theme.colors.white,
@@ -320,11 +413,40 @@ const styles = StyleSheet.create({
     color: theme.colors.eerieBlack,
     marginBottom: theme.spacing.xs,
   },
+  planCard: {
+    backgroundColor: theme.colors.cultured,
+    borderRadius: theme.radii.lg,
+    padding: theme.spacing.lg,
+    marginBottom: theme.spacing.md,
+    gap: theme.spacing.sm,
+  },
+  stepTitle: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.lg,
+    color: theme.colors.eerieBlack,
+    lineHeight: 30,
+  },
+  planLine: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.md,
+    color: theme.colors.onyx,
+    lineHeight: 28,
+  },
+  planLineActive: {
+    color: theme.colors.salmonPink,
+    fontFamily: theme.fontFamily.bold,
+  },
+  planLineDone: {
+    color: theme.colors.onyx,
+  },
+  planLineFailed: {
+    color: theme.colors.bittersweet,
+  },
   answerBody: {
     fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.davysGray,
-    lineHeight: 20,
+    fontSize: theme.fontSize.lg,
+    color: theme.colors.eerieBlack,
+    lineHeight: 32,
   },
   evidenceGapText: {
     fontFamily: theme.fontFamily.medium,

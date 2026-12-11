@@ -37,17 +37,18 @@ export default function PriceRow({
 
   const isUp = (trend ?? 0) > 0;
   const isDown = (trend ?? 0) < 0;
+  // A higher wholesale price is an up move for the farmer selling the crop.
   const trendColor = isUp
-    ? theme.colors.bittersweet
+    ? theme.colors.oceanGreen
     : isDown
-      ? theme.colors.oceanGreen
+      ? theme.colors.bittersweet
       : theme.colors.davysGray;
   const trendBg = isUp
-    ? 'rgba(255, 102, 102, 0.12)'
+    ? 'rgba(31, 122, 77, 0.14)'
     : isDown
-      ? 'rgba(60, 184, 120, 0.14)'
+      ? 'rgba(180, 35, 24, 0.12)'
       : theme.colors.cultured;
-  const trendIcon = isUp ? 'triangle' : isDown ? 'triangle-reverse' : 'remove-outline';
+  const trendIcon = isUp ? 'caret-up' : isDown ? 'caret-down' : 'remove-outline';
 
   const { component: CropSvgIcon, bg: avatarBg } = getCropIconComponent(name);
 
@@ -87,7 +88,7 @@ export default function PriceRow({
 
         {priceLow != null && priceHigh != null ? (
           <Text style={styles.rangeText}>
-            Min: {formatPrice(priceLow)} — Max: {formatPrice(priceHigh)}
+            {t('rangeLow')} {formatPrice(priceLow)} · {t('rangeHigh')} {formatPrice(priceHigh)}
           </Text>
         ) : null}
       </View>

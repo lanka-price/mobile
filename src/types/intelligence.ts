@@ -56,6 +56,7 @@ export interface SourceCard {
 export interface ResearchResponse {
   type: 'research';
   language: 'en' | 'si' | 'ta';
+  plan?: string[];
   summary: string;
   keyFindings: string[];
   sourceCards?: SourceCard[];

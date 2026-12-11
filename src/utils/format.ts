@@ -1,5 +1,19 @@
 import type { Price, Prediction } from '../types/db';
 
+/** Crops a Sri Lankan vegetable farmer checks first. Names match the commodity table. */
+export const FARMER_CROPS = [
+  'Tomato',
+  'Beans',
+  'Carrot',
+  'Cabbage',
+  'Potato',
+  'Big Onion',
+  'Brinjal',
+  'Green Chilli',
+  'Capsicum',
+  'Pumpkin',
+] as const;
+
 /** Commodities with trained GRU forecast models. */
 export const KEY_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as const;
 
@@ -21,15 +35,24 @@ export function formatDateLabel(iso: string): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
-export function formatFullDate(iso: string): string {
+export function formatFullDate(iso: string, language: 'en' | 'si' | 'ta' = 'en'): string {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-GB', {
+  const locale = language === 'si' ? 'si-LK' : language === 'ta' ? 'ta-LK' : 'en-GB';
+  return d.toLocaleDateString(locale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
+}
+
+/** Whole days from a recorded market date to today. Positive means the price is in the past. */
+export function daysSince(iso: string): number {
+  const recorded = new Date(`${iso}T00:00:00`);
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((start.getTime() - recorded.getTime()) / 86_400_000);
 }
 
 /** date + horizonDay days, as YYYY-MM-DD. */

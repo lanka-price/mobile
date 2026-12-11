@@ -64,10 +64,12 @@ export default function NewsCard({ item, onPress }: NewsCardProps) {
 
       <View style={styles.footer}>
         <Text style={styles.sourceText}>{item.source}</Text>
-        <View style={styles.readMoreContainer}>
-          <Text style={styles.readMoreText}>{t('readMore')}</Text>
-          <Ionicons name="chevron-forward" size={14} color={theme.colors.salmonPink} />
-        </View>
+        {onPress ? (
+          <View style={styles.readMoreContainer}>
+            <Text style={styles.readMoreText}>{t('openSource')}</Text>
+            <Ionicons name="open-outline" size={16} color={theme.colors.salmonPink} />
+          </View>
+        ) : null}
       </View>
     </Pressable>
   );

@@ -15,8 +15,8 @@ export type RootStackParamList = {
     marketName?: string;
   };
   AskAboutPrice: {
-    commodityId: number;
-    commodityName: string;
+    commodityId?: number;
+    commodityName?: string;
     marketId?: number;
     marketName?: string;
     price?: number;
