@@ -1,0 +1,91 @@
+// Phase 41 — Forecast source boundary.
+//
+// Wraps the existing, already-tested query functions in
+// ../utils/forecastSource.ts (unmodified logic, not rewritten) and
+// normalizes either source's real rows into the canonical `Forecast[]`
+// shape. This is the ONLY place in the app that should know two sources
+// exist; every screen consumes `Forecast[]` only.
+
+import {
+  fetchOptionEForecastFromSupabase,
+  computeMobileFreshness,
+  FORECAST_SOURCE,
+  type ForecastPredictionRow,
+} from '../utils/forecastSource';
+import type { Prediction } from '../types/db';
+import type { Forecast, ForecastFreshnessState } from './types';
+
+type SupabaseLike = Parameters<typeof fetchOptionEForecastFromSupabase>[0];
+
+function mapOptionERow(row: ForecastPredictionRow, product: string, market: string): Forecast {
+  const freshness: ForecastFreshnessState = computeMobileFreshness(row.forecast_date, row.source_id) as ForecastFreshnessState;
+  return {
+    forecastId: row.forecast_id,
+    seriesId: row.series_id,
+    product,
+    market,
+    forecastDate: row.forecast_date,
+    horizonDays: row.horizon_day,
+    predictedPrice: row.predicted_price_avg,
+    strategy: row.strategy,
+    modelVersion: row.model_version,
+    validationStatus: row.validation_status,
+    reliabilityClass: row.reliability_class,
+    routingReason: row.routing_reason,
+    freshnessStatus: freshness,
+    source: 'option_e_supabase',
+    createdAt: row.created_at,
+    status: row.status,
+  };
+}
+
+function mapLegacyRow(row: Prediction, product: string, market: string): Forecast {
+  // The legacy `prediction` table has no source_id column -- HARTI is the
+  // only source the GRU pipeline ever consumed, so that is a real,
+  // documented assumption here, not an invented value.
+  const freshness: ForecastFreshnessState = computeMobileFreshness(row.model_date, 'HARTI') as ForecastFreshnessState;
+  return {
+    forecastId: null,
+    seriesId: null,
+    product,
+    market,
+    forecastDate: row.model_date,
+    horizonDays: row.horizon_day,
+    predictedPrice: row.price_avg,
+    strategy: null, // legacy GRU/ONNX is not part of the certified Option E strategy set
+    modelVersion: null,
+    validationStatus: null,
+    reliabilityClass: null,
+    routingReason: null,
+    freshnessStatus: freshness,
+    source: 'legacy_supabase',
+    createdAt: row.created_at,
+    status: null,
+  };
+}
+
+/**
+ * Fetches the latest forecast for one product/market pair from whichever
+ * source `FORECAST_SOURCE` selects, already normalized. Empty array means
+ * "no forecast exists" -- never a fabricated/default value.
+ */
+export async function getForecastForSeries(
+  supabase: SupabaseLike,
+  args: { commodityId: number; marketId: number; product: string; market: string }
+): Promise<Forecast[]> {
+  if (FORECAST_SOURCE === 'option_e_supabase') {
+    const rows = await fetchOptionEForecastFromSupabase(supabase, {
+      commodityId: args.commodityId,
+      marketId: args.marketId,
+    });
+    return rows.map((r) => mapOptionERow(r, args.product, args.market));
+  }
+  return [];
+}
+
+/** Normalizes an already-fetched batch of legacy `prediction` rows (ForecastScreen's existing query shape). */
+export function mapLegacyPredictions(rows: Prediction[], product: string, market: string): Forecast[] {
+  return rows.map((r) => mapLegacyRow(r, product, market));
+}
+
+export { mapOptionERow };

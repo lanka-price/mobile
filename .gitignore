@@ -31,6 +31,11 @@ yarn-error.*
 *.pem
 
 # local env files
+# Phase 41: .env itself was not previously excluded (only .env*.local was)
+# -- verified it was never actually committed in this repo's history, but
+# the gap meant a future commit could leak the Supabase URL/publishable
+# key. Adding it now, additively, before that ever happens.
+.env
 .env*.local
 
 # typescript
