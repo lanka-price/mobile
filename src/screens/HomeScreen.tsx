@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -159,7 +159,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+      <View style={styles.pills}>
         {markets.map((market) => {
           const active = market.id === marketId;
           return (
@@ -172,7 +172,7 @@ export default function HomeScreen() {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       {loading && !board ? (
         <PriceListSkeleton />
@@ -221,7 +221,7 @@ export default function HomeScreen() {
               ) : (
                 <Text style={styles.chartEmpty}>{t('noHistory')}</Text>
               )}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+              <View style={styles.pills}>
                 {quotes.map((quote) => {
                   const active = quote.commodity.id === featured.commodity.id;
                   return (
@@ -236,7 +236,7 @@ export default function HomeScreen() {
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </View>
             </View>
           ) : null}
 
@@ -293,6 +293,8 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: theme.spacing.sm,
     paddingVertical: theme.spacing.xs,
     marginBottom: theme.spacing.md,

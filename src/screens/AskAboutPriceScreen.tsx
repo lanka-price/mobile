@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
@@ -347,6 +347,9 @@ const styles = StyleSheet.create({
     color: theme.colors.white,
   },
   suggestionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
   },
   suggestionChip: {

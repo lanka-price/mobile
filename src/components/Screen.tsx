@@ -46,12 +46,11 @@ export default function Screen({
             <View style={styles.brandBadge}>
               <Text style={styles.brandBadgeText}>🌿</Text>
             </View>
-            <View>
-              <Text style={styles.brandName}>{t('appName')}</Text>
-              <Text style={styles.brandTagline}>{t('tagline')}</Text>
+            <View style={styles.brandCopy}>
+              <Text style={styles.brandName} numberOfLines={1}>{t('appName')}</Text>
+              <Text style={styles.brandTagline} numberOfLines={1}>{t('tagline')}</Text>
             </View>
           </View>
-
           <LanguageSelector />
         </View>
       )}
@@ -107,19 +106,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.sm,
+    paddingTop: theme.spacing.sm,
+    paddingBottom: theme.spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
     backgroundColor: theme.colors.white,
+    gap: theme.spacing.sm,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
+  },
+  brandCopy: {
+    flex: 1,
+    minWidth: 0,
   },
   brandBadge: {
     width: 44,

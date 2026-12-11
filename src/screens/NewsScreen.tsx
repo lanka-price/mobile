@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Screen from '../components/Screen';
 import NewsCard, { NewsItem } from '../components/NewsCard';
 import EmptyState from '../components/EmptyState';
@@ -156,6 +156,8 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: theme.spacing.sm,
     marginBottom: theme.spacing.lg,
   },

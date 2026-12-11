@@ -1,5 +1,6 @@
 import React, { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,6 +30,8 @@ const TAB_ICONS: Record<keyof MainTabParamList, { outline: IoniconName; filled: 
 
 function MainTabs() {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
+  const tabHeight = 64 + insets.bottom;
 
   return (
     <Tab.Navigator
@@ -37,13 +40,7 @@ function MainTabs() {
         tabBarActiveTintColor: theme.colors.salmonPink,
         tabBarInactiveTintColor: theme.colors.sonicSilver,
         tabBarLabelStyle: styles.tabLabel,
-        // No manual `height` -- @react-navigation/bottom-tabs already sizes
-        // itself around real content height plus the device's own bottom
-        // safe-area inset. The previous fixed `60 + insets.bottom` budget
-        // left too little room for a 22px icon + label under larger
-        // accessibility font scales, which visually clipped them. Letting
-        // the library measure it is both simpler and correct.
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: [styles.tabBar, { height: tabHeight, paddingBottom: Math.max(insets.bottom, 8) }],
         tabBarHideOnKeyboard: true,
         tabBarLabel: t(TAB_ICONS[route.name].labelKey),
         tabBarIcon: ({ focused, color }) => {
@@ -132,8 +129,8 @@ const styles = StyleSheet.create({
   iconBox: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
+    width: 36,
+    height: 28,
     borderRadius: theme.radii.lg,
   },
   iconBoxActive: {

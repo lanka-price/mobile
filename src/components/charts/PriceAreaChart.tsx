@@ -39,6 +39,8 @@ export default function PriceAreaChart({
     label: item.date && index % labelEvery === 0 ? formatDateLabel(item.date) : '',
   }));
   const showDots = items.length <= 40;
+  const axisWidth = 44;
+  const plotWidth = Math.max(120, width - axisWidth);
 
   return (
     <View style={styles.wrap} onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}>
@@ -46,7 +48,8 @@ export default function PriceAreaChart({
       {width > 0 ? (
         <LineChart
           data={data}
-          width={width - 8}
+          width={plotWidth}
+          yAxisLabelWidth={axisWidth}
           height={height}
           areaChart
           curved={false}
@@ -66,7 +69,9 @@ export default function PriceAreaChart({
           xAxisColor={theme.colors.border}
           yAxisTextStyle={styles.axis}
           xAxisLabelTextStyle={styles.axis}
-          yAxisLabelWidth={52}
+          initialSpacing={6}
+          endSpacing={6}
+          disableScroll
           noOfSections={4}
           formatYLabel={(label) => {
             const value = Number(label);
@@ -102,6 +107,7 @@ export default function PriceAreaChart({
 const styles = StyleSheet.create({
   wrap: {
     width: '100%',
+    overflow: 'hidden',
   },
   caption: {
     color: theme.colors.onyx,

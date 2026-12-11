@@ -181,7 +181,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     task_research_causes: 'Read official notices',
     task_search_historical_reports: 'Look through older reports',
     task_crop_investigation: 'Look at the crop problem',
-    task_lesson_step: 'Find the farming guidance',
+    task_lesson_step: 'Match the season and the place',
     task_synthesize: 'Write the answer',
   },
   si: {
@@ -364,7 +364,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     task_research_causes: 'නිල නිවේදන කියවනවා',
     task_search_historical_reports: 'පරණ වාර්තා බලනවා',
     task_crop_investigation: 'බෝගයේ ප්‍රශ්නය බලනවා',
-    task_lesson_step: 'වගා උපදෙස සොයනවා',
+    task_lesson_step: 'කන්නයට සහ ප්‍රදේශයට ගැලපෙන බෝග බලනවා',
     task_synthesize: 'උත්තරය ලියනවා',
   },
   ta: {
@@ -547,7 +547,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     task_research_causes: 'அதிகாரப்பூர்வ அறிவிப்புகளைப் படிக்கிறோம்',
     task_search_historical_reports: 'பழைய அறிக்கைகளைப் பார்க்கிறோம்',
     task_crop_investigation: 'பயிர் பிரச்சினையைப் பார்க்கிறோம்',
-    task_lesson_step: 'விவசாய ஆலோசனையைத் தேடுகிறோம்',
+    task_lesson_step: 'பருவத்துக்கும் இடத்துக்கும் பொருந்தும் பயிரைப் பார்க்கிறோம்',
     task_synthesize: 'பதிலை எழுதுகிறோம்',
   },
 };

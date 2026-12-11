@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
@@ -125,7 +125,7 @@ export default function ForecastScreen() {
                   {t('lastYear')}: {card.lastYearCount > 0 ? formatPrice(card.lastYearAvg) : t('noLastYear')}
                 </Text>
                 {diff != null ? (
-                  <Text style={styles.diff}>
+                  <Text style={[styles.diff, diff < 0 && styles.diffDown]}>
                     {t('difference')}: {formatPrice(Math.abs(diff))}{' '}
                     {diff > 0 ? t('upLabel') : diff < 0 ? t('downLabel') : t('sameLabel')}
                   </Text>
@@ -159,6 +159,8 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
   },
   pills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
   },
@@ -210,6 +212,9 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     color: theme.colors.salmonPink,
     marginTop: theme.spacing.xs,
+  },
+  diffDown: {
+    color: theme.colors.bittersweet,
   },
   meta: {
     fontFamily: theme.fontFamily.regular,

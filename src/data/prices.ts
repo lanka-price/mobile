@@ -99,9 +99,15 @@ export async function fetchBoard(marketId: number): Promise<{ date: string | nul
   }
 
   const quotes: Quote[] = [];
+  const seenIds = new Set<number>();
+  const seenNames = new Set<string>();
   for (const row of rows) {
     const commodity = byId.get(row.commodity_id);
     if (!commodity || row.price_avg == null) continue;
+    const name = commodity.name.trim().toLowerCase();
+    if (seenIds.has(row.commodity_id) || seenNames.has(name)) continue;
+    seenIds.add(row.commodity_id);
+    seenNames.add(name);
     const previous = previousByCommodity.get(row.commodity_id) ?? null;
     quotes.push({
       commodity,
