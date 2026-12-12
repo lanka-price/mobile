@@ -19,9 +19,25 @@ export const KEY_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as cons
 
 export const MODELED_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as const;
 
+/** Storage may say `Rs/kg` or `Rs./kg`. The screen shows the measure once. */
+export function displayUnit(unit?: string | null): string {
+  if (!unit) return 'kg';
+  const cleaned = unit.trim().replace(/^rs\.?\s*/i, '').replace(/^\//, '').trim();
+  if (!cleaned || /^kg$/i.test(cleaned)) return 'kg';
+  if (/egg/i.test(cleaned)) return 'egg';
+  if (/^l(itre|iter)?$/i.test(cleaned)) return 'L';
+  if (/^g(ram)?s?$/i.test(cleaned)) return 'g';
+  return cleaned;
+}
+
+export function formatQuotedPrice(value: number | null | undefined, unit?: string | null): string {
+  if (value == null || Number.isNaN(value)) return '—';
+  return `Rs. ${Math.round(value).toLocaleString()}/${displayUnit(unit)}`;
+}
+
 export function formatPrice(value: number | null | undefined): string {
   if (value == null || Number.isNaN(value)) return '—';
-  return `Rs ${Math.round(value).toLocaleString()}`;
+  return `Rs. ${Math.round(value).toLocaleString()}`;
 }
 
 export function formatPriceCompact(value: number | null | undefined): string {

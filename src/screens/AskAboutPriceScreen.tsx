@@ -5,6 +5,7 @@ import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 import { query, watchAgentTasks, type AgentStep } from '../services/intelligenceApi';
+import { formatQuotedPrice } from '../utils/format';
 import type { RootStackParamList } from '../navigation/types';
 import type {
   AnswerResponse,
@@ -104,7 +105,7 @@ export default function AskAboutPriceScreen() {
       <View style={styles.contextCard}>
         <Text style={styles.contextTitle}>{commodityName ?? t('askTitleGeneral')}</Text>
         <Text style={styles.contextSubtitle}>
-          {[marketName, price != null ? `Rs ${price}${unit ? `/${unit}` : ''}` : null, observedDate ? `· ${observedDate}` : null]
+          {[marketName, price != null ? formatQuotedPrice(price, unit) : null, observedDate ? `· ${observedDate}` : null]
             .filter(Boolean)
             .join(' ')}
         </Text>
@@ -213,7 +214,7 @@ function AnswerView({ result, t, onSelect }: { result: QueryResult; t: (key: str
     return (
       <View style={styles.answerCard}>
         <Text style={styles.priceValue}>
-          Rs {r.modalPrice}/{r.unit}
+          {formatQuotedPrice(r.modalPrice, r.unit)}
         </Text>
         <Text style={styles.answerBody}>{r.formattedSummary}</Text>
         <View style={styles.provenanceRow}>

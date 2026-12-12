@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
-import { formatPrice } from '../utils/format';
+import { displayUnit, formatPrice } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
 import { getCropIconComponent } from './icons/CropIcons';
 
@@ -96,7 +96,7 @@ export default function PriceRow({
       {/* Large Price Callout & Trend Badge */}
       <View style={styles.priceSection}>
         <Text style={styles.priceMain}>{formatPrice(priceAvg)}</Text>
-        <Text style={styles.unitText}>{unit ?? t('unitKg')}</Text>
+        <Text style={styles.unitText}>/{displayUnit(unit)}</Text>
 
         {trend != null && (
           <View style={[styles.trendBadge, { backgroundColor: trendBg }]}>
