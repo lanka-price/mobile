@@ -43,15 +43,13 @@ export default function Screen({
       {showTopBar && (
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
-            <View style={styles.brandBadge}>
-              <Text style={styles.brandBadgeText}>🌿</Text>
-            </View>
+            <Text style={styles.brandBadgeText}>🌿</Text>
             <View style={styles.brandCopy}>
               <Text style={styles.brandName} numberOfLines={1}>{t('appName')}</Text>
-              <Text style={styles.brandTagline} numberOfLines={1}>{t('tagline')}</Text>
+              <Text style={styles.brandTagline} numberOfLines={2}>{t('tagline')}</Text>
             </View>
+            <LanguageSelector />
           </View>
-          <LanguageSelector />
         </View>
       )}
 
@@ -107,12 +105,11 @@ const styles = StyleSheet.create({
   },
   topBar: {
     paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.sm,
-    paddingBottom: theme.spacing.sm,
+    paddingTop: theme.spacing.xs,
+    paddingBottom: theme.spacing.xs,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
     backgroundColor: theme.colors.white,
-    gap: theme.spacing.sm,
   },
   brandRow: {
     flexDirection: 'row',
@@ -123,27 +120,20 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  brandBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: theme.colors.salmonPink,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   brandBadgeText: {
-    fontSize: 22,
+    fontSize: 18,
   },
   brandName: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.lg,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 22,
     color: theme.colors.eerieBlack,
-    lineHeight: 28,
   },
   brandTagline: {
     fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
+    fontSize: theme.fontSize.xs,
+    lineHeight: 22,
+    color: theme.colors.sonicSilver,
   },
   content: {
     padding: theme.spacing.lg,

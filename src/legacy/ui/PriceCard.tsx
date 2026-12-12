@@ -1,9 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { theme } from '../theme/theme';
-import { formatPrice } from '../utils/format';
-import { useI18n } from '../i18n/I18nContext';
+import { theme } from '../../theme/theme';
+import { formatPrice } from '../../utils/format';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface PriceCardProps {
   name: string;

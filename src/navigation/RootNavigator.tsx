@@ -8,7 +8,7 @@ import { theme } from '../theme/theme';
 import type { MainTabParamList, RootStackParamList } from './types';
 import HomeScreen from '../screens/HomeScreen';
 import PricesScreen from '../screens/PricesScreen';
-import ForecastScreen from '../screens/ForecastScreen';
+import SeasonScreen from '../screens/SeasonScreen';
 import NewsScreen from '../screens/NewsScreen';
 import DetailScreen from '../screens/DetailScreen';
 import AskAboutPriceScreen from '../screens/AskAboutPriceScreen';
@@ -24,7 +24,7 @@ type IoniconName = ComponentProps<typeof Ionicons>['name'];
 const TAB_ICONS: Record<keyof MainTabParamList, { outline: IoniconName; filled: IoniconName; labelKey: string }> = {
   Home: { outline: 'home-outline', filled: 'home', labelKey: 'homeTab' },
   Prices: { outline: 'pricetags-outline', filled: 'pricetags', labelKey: 'pricesTab' },
-  Forecast: { outline: 'leaf-outline', filled: 'leaf', labelKey: 'forecastTab' },
+  Season: { outline: 'leaf-outline', filled: 'leaf', labelKey: 'seasonTab' },
   News: { outline: 'newspaper-outline', filled: 'newspaper', labelKey: 'newsTab' },
 };
 
@@ -55,7 +55,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Prices" component={PricesScreen} />
-      <Tab.Screen name="Forecast" component={ForecastScreen} />
+      <Tab.Screen name="Season" component={SeasonScreen} />
       <Tab.Screen name="News" component={NewsScreen} />
     </Tab.Navigator>
   );

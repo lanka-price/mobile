@@ -14,11 +14,17 @@ export const colors = {
   sonicSilver: '#5C5346',
   spanishGray: '#5C5346',
 
-  // Leaf green is the main action color. The old name stays so existing screens pick it up.
+  // Leaf green is the main action color. salmonPink and oceanGreen keep the same
+  // value so existing styles stay valid.
   salmonPink: '#1F7A4D',
+  leafGreen: '#1F7A4D',
+  primary: '#1F7A4D',
+  positive: '#1F7A4D',
   bittersweet: '#B42318',
+  negative: '#B42318',
   oceanGreen: '#1F7A4D',
   sandyBrown: '#C47B17',
+  warning: '#C47B17',
 } as const;
 
 export const fontFamily = {

@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.regular,
     fontSize: theme.fontSize.sm,
     color: theme.colors.davysGray,
-    lineHeight: 18,
+    lineHeight: 24,
     marginBottom: theme.spacing.sm,
   },
   footer: {

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../utils/supabase';
 import { addDays, FARMER_CROPS } from '../utils/format';
 import type { Commodity, Market, Price } from '../types/db';
+import { preferredMarket as chooseMarket } from './marketPreference';
 
 const MARKET_KEY = '@lp_selected_market_v1';
 
@@ -32,8 +33,13 @@ export async function fetchMarkets(): Promise<Market[]> {
   return rowsOf(await supabase.from('market').select('id, name').order('name'));
 }
 
+let commodityCache: { at: number; rows: Commodity[] } | null = null;
+
 export async function fetchCommodities(): Promise<Commodity[]> {
-  return rowsOf(await supabase.from('commodity').select('id, name, category, unit').order('name'));
+  if (commodityCache && Date.now() - commodityCache.at < 60_000) return commodityCache.rows;
+  const rows = await rowsOf(await supabase.from('commodity').select('id, name, category, unit').order('name'));
+  commodityCache = { at: Date.now(), rows };
+  return rows;
 }
 
 export async function readSavedMarketId(): Promise<number | null> {
@@ -47,12 +53,7 @@ export async function saveMarketId(id: number): Promise<void> {
 }
 
 export function preferredMarket(markets: Market[], savedId: number | null): Market | null {
-  if (markets.length === 0) return null;
-  return (
-    markets.find((market) => market.id === savedId) ??
-    markets.find((market) => market.name.toLowerCase() === 'dambulla') ??
-    markets[0]
-  );
+  return chooseMarket(markets, savedId);
 }
 
 export async function fetchBoard(marketId: number): Promise<{ date: string | null; quotes: Quote[] }> {

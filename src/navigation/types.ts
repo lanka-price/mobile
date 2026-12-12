@@ -3,7 +3,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 export type MainTabParamList = {
   Home: undefined;
   Prices: undefined;
-  Forecast: undefined;
+  Season: undefined;
   News: undefined;
 };
 

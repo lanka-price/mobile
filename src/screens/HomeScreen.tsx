@@ -20,7 +20,9 @@ import {
   quoteChange,
   type Quote,
 } from '../data/prices';
-import { daysSince, formatFullDate } from '../utils/format';
+import { formatFullDate, isStalePrice } from '../utils/format';
+import MarketSelector from '../components/MarketSelector';
+import StaleBanner from '../components/StaleBanner';
 import type { Price } from '../types/db';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
@@ -125,7 +127,7 @@ export default function HomeScreen() {
 
   const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
   const recordedDate = board?.date ?? null;
-  const stale = recordedDate != null && daysSince(recordedDate) > 2;
+  const stale = isStalePrice(recordedDate);
 
   const openDetail = (quote: Quote) => {
     navigation.navigate('Detail', {
@@ -156,29 +158,9 @@ export default function HomeScreen() {
           : t('officialNote')}
       </Text>
 
-      {stale && recordedDate ? (
-        <View style={styles.staleBanner}>
-          <Ionicons name="time-outline" size={20} color={theme.colors.sandyBrown} />
-          <Text style={styles.staleText}>
-            {t('pricesAreOld').replace('{date}', formatFullDate(recordedDate, language))}
-          </Text>
-        </View>
-      ) : null}
+      {stale && recordedDate ? <StaleBanner date={recordedDate} /> : null}
 
-      <View style={styles.pills}>
-        {markets.map((market) => {
-          const active = market.id === marketId;
-          return (
-            <Pressable
-              key={market.id}
-              onPress={() => select(market.id)}
-              style={[styles.pill, active && styles.pillActive]}
-            >
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>{market.name}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
       {loading && !board ? (
         <PriceListSkeleton />
@@ -191,7 +173,7 @@ export default function HomeScreen() {
           onActionPress={() => loadBoard('refresh')}
         />
       ) : failed || quotes.length === 0 ? (
-        <EmptyState icon="pricetag-outline" title={t('noPricesFound')} message={t('officialNote')} />
+        <EmptyState icon="pricetag-outline" title={t('noMarketPrices')} message={t('officialNote')} />
       ) : (
         <FadeIn>
           {error ? <Text style={styles.inlineError}>{t('loadFailed')}</Text> : null}
@@ -246,9 +228,9 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          <Pressable style={styles.askCard} onPress={() => openAsk(featured)}>
+          <Pressable style={styles.askCard} onPress={() => openAsk(featured)} accessibilityRole="button">
             <Text style={styles.askTitle}>{t('homeAskTitle')}</Text>
-            <Text style={styles.askBody}>{t('askSeeSteps')}</Text>
+            <Text style={styles.askBody}>{t('homeAskBody')}</Text>
             <View style={styles.askButton}>
               <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.white} />
               <Text style={styles.askButtonText}>

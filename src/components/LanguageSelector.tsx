@@ -39,19 +39,17 @@ export default function LanguageSelector() {
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    alignSelf: 'stretch',
+    alignItems: 'center',
     backgroundColor: theme.colors.cultured,
     borderRadius: theme.radii.sm,
     padding: 2,
     gap: 2,
   },
   pill: {
-    flex: 1,
-    paddingHorizontal: theme.spacing.xs,
-    paddingVertical: 8,
+    paddingHorizontal: theme.spacing.sm,
     borderRadius: theme.radii.sm - 1,
     minHeight: 44,
+    minWidth: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

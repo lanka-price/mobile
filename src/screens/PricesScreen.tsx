@@ -1,17 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
-import { FadeIn, PriceListSkeleton } from '../components/Motion';
+import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
+import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
 import { readCache, writeCache } from '../data/cache';
 import { fetchBoard, quoteChange, type Quote } from '../data/prices';
-import { formatCategory, formatFullDate } from '../utils/format';
+import { formatCategory, formatFullDate, isStalePrice } from '../utils/format';
+import StaleBanner from '../components/StaleBanner';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -19,6 +22,7 @@ type SortOption = 'default' | 'high-low' | 'low-high';
 
 export default function PricesScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   const { t, language } = useI18n();
   const { markets, marketId, ready, select } = useMarket();
 
@@ -102,112 +106,133 @@ export default function PricesScreen() {
     return [...map.entries()];
   }, [visible]);
 
+  const rows = useMemo(() => {
+    const list: Array<{ key: string; kind: 'category'; title: string } | { key: string; kind: 'quote'; quote: Quote }> = [];
+    for (const [category, items] of grouped) {
+      list.push({ key: `cat-${category}`, kind: 'category', title: formatCategory(category) });
+      for (const quote of items) list.push({ key: String(quote.commodity.id), kind: 'quote', quote });
+    }
+    return list;
+  }, [grouped]);
+
   return (
-    <Screen refreshing={refreshing} onRefresh={() => load('refresh')}>
-      <Text style={styles.heading}>{t('marketPricesTitle')}</Text>
-      <Text style={styles.subheading}>
-        {recordedDate
-          ? `${selectedMarket?.name ?? ''} · ${formatFullDate(recordedDate, language)}`
-          : t('officialNote')}
-      </Text>
-
-      <View style={styles.searchBox}>
-        <Ionicons name="search-outline" size={22} color={theme.colors.sonicSilver} />
-        <TextInput
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          placeholder={t('searchPlaceholder')}
-          placeholderTextColor={theme.colors.spanishGray}
-          style={styles.searchInput}
-        />
-        {searchQuery ? (
-          <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-            <Ionicons name="close-circle" size={22} color={theme.colors.sonicSilver} />
-          </Pressable>
-        ) : null}
-      </View>
-
-      <View style={styles.sortRow}>
-        {(
-          [
-            ['default', 'sortCategory'],
-            ['high-low', 'sortHigh'],
-            ['low-high', 'sortLow'],
-          ] as const
-        ).map(([key, label]) => {
-          const active = sortOption === key;
-          return (
-            <Pressable
-              key={key}
-              onPress={() => setSortOption(key)}
-              style={[styles.sortPill, active && styles.sortPillActive]}
-            >
-              <Text style={[styles.sortText, active && styles.sortTextActive]}>{t(label)}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
-        {markets.map((market) => {
-          const active = market.id === marketId;
-          return (
-            <Pressable
-              key={market.id}
-              onPress={() => select(market.id)}
-              style={[styles.pill, active && styles.pillActive]}
-            >
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>{market.name}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      {loading && quotes.length === 0 ? (
-        <PriceListSkeleton />
-      ) : error && quotes.length === 0 ? (
-        <EmptyState
-          icon="cloud-offline-outline"
-          title={t('loadFailed')}
-          message={t('pullToRetry')}
-          actionLabel={t('tryAgain')}
-          onActionPress={() => load('refresh')}
-        />
-      ) : visible.length === 0 ? (
-        <EmptyState icon="search-outline" title={t('noPricesFound')} message={t('searchAgain')} />
-      ) : (
-        <FadeIn>
-          {grouped.map(([category, items]) => (
-            <View key={category} style={styles.section}>
-              <Text style={styles.categoryTitle}>{formatCategory(category)}</Text>
-              {items.map((quote) => (
-                <PriceRow
-                  key={quote.commodity.id}
-                  name={quote.commodity.name}
-                  priceAvg={quote.price.price_avg}
-                  priceLow={quote.price.price_low}
-                  priceHigh={quote.price.price_high}
-                  unit={quote.commodity.unit}
-                  marketName={selectedMarket?.name}
-                  trend={quoteChange(quote)}
-                  onPress={() =>
-                    navigation.navigate('Detail', {
-                      commodityId: quote.commodity.id,
-                      commodityName: quote.commodity.name,
-                      marketName: selectedMarket?.name,
-                    })
-                  }
-                />
-              ))}
+    <Screen scroll={false} contentContainerStyle={styles.fill}>
+      <FlatList
+        data={rows}
+        keyExtractor={(item) => item.key}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} tintColor={theme.colors.leafGreen} colors={[theme.colors.leafGreen]} />
+        }
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 72 }}
+        ListHeaderComponent={
+          <View>
+            <Text style={styles.heading}>{t('marketPricesTitle')}</Text>
+            <Text style={styles.subheading}>
+              {recordedDate
+                ? `${selectedMarket?.name ?? ''} · ${formatFullDate(recordedDate, language)}`
+                : t('officialNote')}
+            </Text>
+            {recordedDate && isStalePrice(recordedDate) ? <StaleBanner date={recordedDate} /> : null}
+            {error && quotes.length > 0 ? <Text style={styles.inlineError}>{t('loadFailed')}</Text> : null}
+            <View style={styles.searchBox}>
+              <Ionicons name="search-outline" size={22} color={theme.colors.sonicSilver} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={t('searchPlaceholder')}
+                placeholderTextColor={theme.colors.spanishGray}
+                style={styles.searchInput}
+                accessibilityLabel={t('searchPlaceholder')}
+              />
+              {searchQuery ? (
+                <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('searchAgain')}>
+                  <Ionicons name="close-circle" size={22} color={theme.colors.sonicSilver} />
+                </Pressable>
+              ) : null}
             </View>
-          ))}
-        </FadeIn>
-      )}
+            <View style={styles.sortRow}>
+              {(
+                [
+                  ['default', 'sortCategory'],
+                  ['high-low', 'sortHigh'],
+                  ['low-high', 'sortLow'],
+                ] as const
+              ).map(([key, label]) => {
+                const active = sortOption === key;
+                return (
+                  <Pressable
+                    key={key}
+                    onPress={() => setSortOption(key)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={[styles.sortPill, active && styles.sortPillActive]}
+                  >
+                    <Text style={[styles.sortText, active && styles.sortTextActive]}>{t(label)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
+          </View>
+        }
+        ListEmptyComponent={
+          loading && quotes.length === 0 ? (
+            <PriceListSkeleton />
+          ) : error && quotes.length === 0 ? (
+            <EmptyState
+              icon="cloud-offline-outline"
+              title={t('loadFailed')}
+              message={t('pullToRetry')}
+              actionLabel={t('tryAgain')}
+              onActionPress={() => load('refresh')}
+            />
+          ) : (
+            <EmptyState
+              icon="search-outline"
+              title={searchQuery ? t('noPricesFound') : t('noMarketPrices')}
+              message={searchQuery ? t('searchAgain') : t('officialNote')}
+            />
+          )
+        }
+        renderItem={({ item }) =>
+          item.kind === 'category' ? (
+            <Text style={styles.categoryTitle}>{item.title}</Text>
+          ) : (
+            <PriceRow
+              name={item.quote.commodity.name}
+              priceAvg={item.quote.price.price_avg}
+              priceLow={item.quote.price.price_low}
+              priceHigh={item.quote.price.price_high}
+              unit={item.quote.commodity.unit}
+              marketName={selectedMarket?.name}
+              trend={quoteChange(item.quote)}
+              onPress={() =>
+                navigation.navigate('Detail', {
+                  commodityId: item.quote.commodity.id,
+                  commodityName: item.quote.commodity.name,
+                  marketName: selectedMarket?.name,
+                })
+              }
+            />
+          )
+        }
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  fill: {
+    flex: 1,
+    paddingBottom: 0,
+  },
+  inlineError: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.negative,
+    marginBottom: theme.spacing.sm,
+  },
   heading: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xl,
@@ -252,7 +277,7 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     borderRadius: theme.radii.md,
     backgroundColor: theme.colors.cultured,
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: 'center',
   },
   sortPillActive: {
@@ -301,8 +326,10 @@ const styles = StyleSheet.create({
   },
   categoryTitle: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.lg,
-    color: theme.colors.eerieBlack,
-    marginBottom: theme.spacing.sm,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 22,
+    color: theme.colors.sonicSilver,
+    marginTop: theme.spacing.sm,
+    marginBottom: theme.spacing.xs,
   },
 });

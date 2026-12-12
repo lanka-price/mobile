@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -9,9 +9,11 @@ import StatBox from '../components/StatBox';
 import PriceAreaChart from '../components/charts/PriceAreaChart';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
+import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
 import { fetchHistory, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
-import { formatFullDate, formatPrice, priceStats } from '../utils/format';
+import { formatFullDate, formatQuotedPrice, isStalePrice, priceStats } from '../utils/format';
+import StaleBanner from '../components/StaleBanner';
 import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
@@ -92,8 +94,8 @@ export default function DetailScreen() {
     }
     const diff = Math.round(season.recentAvg - season.lastYearAvg);
     const direction = diff > 0 ? t('upLabel') : diff < 0 ? t('downLabel') : t('sameLabel');
-    return `${t('thisPeriod')} ${formatPrice(season.recentAvg)} · ${t('lastYear')} ${formatPrice(season.lastYearAvg)} · ${t('difference')} ${formatPrice(Math.abs(diff))} ${direction}`;
-  }, [season, t]);
+    return `${t('thisPeriod')} ${formatQuotedPrice(season.recentAvg, unit)} · ${t('lastYear')} ${formatQuotedPrice(season.lastYearAvg, unit)} · ${t('difference')} ${formatQuotedPrice(Math.abs(diff), unit)} ${direction}`;
+  }, [season, t, unit]);
 
   return (
     <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={() => load('refresh')} showTopBar={false}>
@@ -105,25 +107,17 @@ export default function DetailScreen() {
           <Text style={styles.heading}>{localizedName}</Text>
           {localizedName !== commodityName ? <Text style={styles.original}>{commodityName}</Text> : null}
           <Text style={styles.subheading}>
-            {[unit ?? t('unitKg'), selectedMarket?.name, latest ? formatFullDate(latest.date, language) : null]
-              .filter(Boolean)
-              .join(' · ')}
+            {[selectedMarket?.name, latest ? formatFullDate(latest.date, language) : null].filter(Boolean).join(' · ')}
           </Text>
+          {latest ? <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit)}</Text> : null}
         </View>
       </View>
 
       <Text style={styles.honest}>{t('notAForecast')}</Text>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
-        {markets.map((market) => {
-          const active = market.id === marketId;
-          return (
-            <Pressable key={market.id} onPress={() => select(market.id)} style={[styles.pill, active && styles.pillActive]}>
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>{market.name}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      {latest && isStalePrice(latest.date) ? <StaleBanner date={latest.date} /> : null}
+
+      <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
       <View style={styles.windowRow}>
         {WINDOWS.map((item) => {
@@ -155,14 +149,14 @@ export default function DetailScreen() {
       ) : (
         <>
           <View style={styles.statsRow}>
-            <StatBox label={t('lowestPrice')} value={formatPrice(stats.low)} />
-            <StatBox label={t('averagePrice')} value={formatPrice(stats.avg)} color={theme.colors.salmonPink} />
-            <StatBox label={t('highestPrice')} value={formatPrice(stats.high)} />
+            <StatBox label={t('lowestPrice')} value={formatQuotedPrice(stats.low, unit)} />
+            <StatBox label={t('averagePrice')} value={formatQuotedPrice(stats.avg, unit)} color={theme.colors.leafGreen} />
+            <StatBox label={t('highestPrice')} value={formatQuotedPrice(stats.high, unit)} />
           </View>
 
           {change != null ? (
             <Text style={styles.change}>
-              {t('sinceLastMarket')}: {formatPrice(Math.abs(change))}{' '}
+              {t('sinceLastMarket')}: {formatQuotedPrice(Math.abs(change), unit)}{' '}
               {change > 0 ? t('upLabel') : change < 0 ? t('downLabel') : t('sameLabel')}
             </Text>
           ) : null}
@@ -225,6 +219,13 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
     color: theme.colors.sonicSilver,
+  },
+  latest: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.xl,
+    lineHeight: 34,
+    color: theme.colors.leafGreen,
+    marginBottom: theme.spacing.sm,
   },
   subheading: {
     fontFamily: theme.fontFamily.medium,

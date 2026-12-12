@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
-import { displayUnit, formatPrice } from '../utils/format';
+import { formatPrice, formatQuotedPrice } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
 import { getCropIconComponent } from './icons/CropIcons';
 
@@ -57,7 +57,9 @@ export default function PriceRow({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${localizedName}, price ${formatPrice(priceAvg)}`}
+      accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${
+        trend == null ? '' : trend > 0 ? `, ${t('upLabel')}` : trend < 0 ? `, ${t('downLabel')}` : `, ${t('sameLabel')}`
+      }`}
       style={({ pressed }) => [
         styles.rowCard,
         pressed && styles.pressed,
@@ -86,26 +88,24 @@ export default function PriceRow({
           </Text>
         </View>
 
-        {priceLow != null && priceHigh != null ? (
+        {priceLow != null && priceHigh != null && Math.round(priceLow) !== Math.round(priceHigh) ? (
           <Text style={styles.rangeText}>
-            {t('rangeLow')} {formatPrice(priceLow)} · {t('rangeHigh')} {formatPrice(priceHigh)}
+            {formatPrice(priceLow)}–{formatPrice(priceHigh).replace(/^Rs\.\s*/, '')}
           </Text>
         ) : null}
       </View>
 
-      {/* Large Price Callout & Trend Badge */}
       <View style={styles.priceSection}>
-        <Text style={styles.priceMain}>{formatPrice(priceAvg)}</Text>
-        <Text style={styles.unitText}>/{displayUnit(unit)}</Text>
-
-        {trend != null && (
+        <Text style={styles.priceMain}>{formatQuotedPrice(priceAvg, unit)}</Text>
+        {trend != null ? (
           <View style={[styles.trendBadge, { backgroundColor: trendBg }]}>
-            <Ionicons name={trendIcon as any} size={10} color={trendColor} />
+            <Ionicons name={trendIcon as 'caret-up'} size={12} color={trendColor} />
             <Text style={[styles.trendText, { color: trendColor }]}>
-              Rs. {Math.abs(trend).toFixed(0)}
+              {isUp || isDown ? `${formatPrice(Math.abs(trend))} ` : ''}
+              {isUp ? t('upLabel') : isDown ? t('downLabel') : t('sameLabel')}
             </Text>
           </View>
-        )}
+        ) : null}
       </View>
 
       {onPress && (
@@ -150,9 +150,9 @@ const styles = StyleSheet.create({
   },
   cropTitle: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.lg, // 18px bold for easy reading
+    fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,
-    lineHeight: 22,
+    lineHeight: 26,
   },
   subDetailRow: {
     flexDirection: 'row',
@@ -182,16 +182,10 @@ const styles = StyleSheet.create({
   },
   priceMain: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl, // 22px big price callout
-    // The key value on this card -- per the design system, salmonPink is
-    // reserved for exactly this: the metric that matters most.
-    color: theme.colors.salmonPink,
-  },
-  unitText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.sonicSilver,
-    marginTop: -2,
+    fontSize: theme.fontSize.md,
+    lineHeight: 26,
+    color: theme.colors.leafGreen,
+    textAlign: 'right',
   },
   trendBadge: {
     flexDirection: 'row',

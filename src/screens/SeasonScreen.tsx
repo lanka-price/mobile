@@ -1,21 +1,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import EmptyState from '../components/EmptyState';
 import { FadeIn, PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
+import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
-import { fetchCommodities, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
-import { FARMER_CROPS, formatPrice } from '../utils/format';
+import { fetchBoard, fetchCommodities, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
+import { FARMER_CROPS, formatQuotedPrice } from '../utils/format';
 import type { Commodity } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 
-type Card = SeasonCompare & { name: string };
+type Card = SeasonCompare & { name: string; unit: string | null };
 
-export default function ForecastScreen() {
+export default function SeasonScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { t } = useI18n();
   const { markets, marketId, ready, select } = useMarket();
@@ -33,22 +34,21 @@ export default function ForecastScreen() {
       }
       if (mode === 'refresh') setRefreshing(true);
       try {
-        const commodities = await fetchCommodities();
+        const [commodities, board] = await Promise.all([fetchCommodities(), fetchBoard(marketId)]);
         const chosen = FARMER_CROPS.map((name) => commodities.find((item) => item.name === name)).filter(
           (item): item is Commodity => Boolean(item)
         );
-        const anchor = new Date().toISOString().slice(0, 10);
-        const compared = await fetchSeasonCompare(
+        const compared = board.date ? await fetchSeasonCompare(
           marketId,
           chosen.map((item) => item.id),
-          anchor
-        );
+          board.date
+        ) : [];
         const byId = new Map(compared.map((item) => [item.commodityId, item]));
         setCards(
           chosen
             .map((item) => {
               const row = byId.get(item.id);
-              return row ? { ...row, name: item.name } : null;
+              return row ? { ...row, name: item.name, unit: item.unit } : null;
             })
             .filter((item): item is Card => item != null && item.recentCount > 0)
         );
@@ -76,16 +76,7 @@ export default function ForecastScreen() {
       <Text style={styles.heading}>{t('seasonTitle')}</Text>
       <Text style={styles.subheading}>{t('seasonSubtitle')}</Text>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
-        {markets.map((market) => {
-          const active = market.id === marketId;
-          return (
-            <Pressable key={market.id} onPress={() => select(market.id)} style={[styles.pill, active && styles.pillActive]}>
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>{market.name}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
       {loading && cards.length === 0 ? (
         <PriceListSkeleton />
@@ -98,7 +89,7 @@ export default function ForecastScreen() {
           onActionPress={() => load('refresh')}
         />
       ) : cards.length === 0 ? (
-        <EmptyState icon="leaf-outline" title={t('noHistory')} message={t('officialNote')} />
+        <EmptyState icon="leaf-outline" title={t('noComparison')} message={t('seasonSubtitle')} />
       ) : (
         <FadeIn>
           {cards.map((card) => {
@@ -119,14 +110,14 @@ export default function ForecastScreen() {
               >
                 <Text style={styles.cardTitle}>{localName}</Text>
                 <Text style={styles.cardLine}>
-                  {t('thisPeriod')}: {formatPrice(card.recentAvg)}
+                  {t('thisPeriod')}: {formatQuotedPrice(card.recentAvg, card.unit)}
                 </Text>
                 <Text style={styles.cardLine}>
-                  {t('lastYear')}: {card.lastYearCount > 0 ? formatPrice(card.lastYearAvg) : t('noLastYear')}
+                  {t('lastYear')}: {card.lastYearCount > 0 ? formatQuotedPrice(card.lastYearAvg, card.unit) : t('noLastYear')}
                 </Text>
                 {diff != null ? (
                   <Text style={[styles.diff, diff < 0 && styles.diffDown]}>
-                    {t('difference')}: {formatPrice(Math.abs(diff))}{' '}
+                    {t('difference')}: {formatQuotedPrice(Math.abs(diff), card.unit)}{' '}
                     {diff > 0 ? t('upLabel') : diff < 0 ? t('downLabel') : t('sameLabel')}
                   </Text>
                 ) : null}

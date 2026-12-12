@@ -63,6 +63,12 @@ export function formatFullDate(iso: string, language: 'en' | 'si' | 'ta' = 'en')
   });
 }
 
+/** A market report older than two days is shown as waiting for the next publication. */
+export function isStalePrice(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  return daysSince(iso) > 2;
+}
+
 /** Whole days from a recorded market date to today. Positive means the price is in the past. */
 export function daysSince(iso: string): number {
   const recorded = new Date(`${iso}T00:00:00`);

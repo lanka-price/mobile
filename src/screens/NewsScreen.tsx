@@ -8,6 +8,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { theme } from '../theme/theme';
 import { readCache, writeCache } from '../data/cache';
 import { fetchArticles, type Article } from '../data/news';
+import { safeHttpUrl } from '../utils/links';
 import { formatFullDate } from '../utils/format';
 
 function normalizeCategory(raw: string | null): NewsItem['category'] {
@@ -49,6 +50,7 @@ export default function NewsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const [linkError, setLinkError] = useState(false);
 
   const load = useCallback(async (mode: 'load' | 'refresh') => {
     if (mode === 'refresh') setRefreshing(true);
@@ -121,19 +123,25 @@ export default function NewsScreen() {
         <EmptyState icon="newspaper-outline" title={t('newsEmpty')} message={t('newsEmptyBody')} />
       ) : (
         <FadeIn>
-          {cards.map((item) => (
-            <NewsCard
-              key={item.id}
-              item={item}
-              onPress={
-                item.url
-                  ? () => {
-                      Linking.openURL(item.url as string).catch(() => {});
-                    }
-                  : undefined
-              }
-            />
-          ))}
+          {linkError ? <Text style={styles.linkError}>{t('linkFailed')}</Text> : null}
+          {cards.map((item) => {
+            const url = safeHttpUrl(item.url);
+            return (
+              <NewsCard
+                key={item.id}
+                item={item}
+                onPress={
+                  url
+                    ? () => {
+                        Linking.canOpenURL(url)
+                          .then((ok) => (ok ? Linking.openURL(url) : Promise.reject(new Error('blocked'))))
+                          .catch(() => setLinkError(true));
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
         </FadeIn>
       )}
     </Screen>
@@ -183,5 +191,12 @@ const styles = StyleSheet.create({
   pillTextActive: {
     fontFamily: theme.fontFamily.bold,
     color: theme.colors.white,
+  },
+  linkError: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 24,
+    color: theme.colors.negative,
+    marginBottom: theme.spacing.sm,
   },
 });

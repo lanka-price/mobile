@@ -36,14 +36,21 @@ export default function PriceAreaChart({
   const data: ChartPoint[] = items.map((item, index) => ({
     value: item.value,
     date: item.date,
-    label: item.date && index % labelEvery === 0 ? formatDateLabel(item.date) : '',
+    label: item.date && index % labelEvery === 0 ? item.date.slice(8, 10) + '/' + item.date.slice(5, 7) : '',
   }));
   const showDots = items.length <= 40;
   const axisWidth = 44;
   const plotWidth = Math.max(120, width - axisWidth);
 
   return (
-    <View style={styles.wrap} onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}>
+    <View
+      style={styles.wrap}
+      accessibilityRole="summary"
+      accessibilityLabel={t('chartSummary')
+        .replace('{count}', String(items.length))
+        .replace('{latest}', formatPrice(items[items.length - 1]?.value))}
+      onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
+    >
       <Text style={styles.caption}>{t('chartHistoryCaption')}</Text>
       {width > 0 ? (
         <LineChart
@@ -69,10 +76,11 @@ export default function PriceAreaChart({
           xAxisColor={theme.colors.border}
           yAxisTextStyle={styles.axis}
           xAxisLabelTextStyle={styles.axis}
+          xAxisLabelsHeight={28}
           initialSpacing={6}
           endSpacing={6}
           disableScroll
-          noOfSections={4}
+          noOfSections={3}
           formatYLabel={(label) => {
             const value = Number(label);
             return Number.isFinite(value) ? `${Math.round(value)}` : '';
