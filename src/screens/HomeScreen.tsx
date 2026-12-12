@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, type CompositeNavigationProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
@@ -21,13 +22,18 @@ import {
 } from '../data/prices';
 import { daysSince, formatFullDate } from '../utils/format';
 import type { Price } from '../types/db';
-import type { RootStackParamList } from '../navigation/types';
+import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 
 type Board = { date: string | null; quotes: Quote[] };
 
+type HomeNavigation = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, 'Home'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
+
 export default function HomeScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<HomeNavigation>();
   const { t, language } = useI18n();
   const { markets, marketId, ready, failed, select, reload } = useMarket();
 
@@ -207,7 +213,7 @@ export default function HomeScreen() {
           <SectionHeader
             title={t('priceHistory')}
             actionLabel={t('viewAllPrices')}
-            onActionPress={() => navigation.navigate('MainTabs', { screen: 'Prices' })}
+            onActionPress={() => navigation.navigate('Prices')}
           />
 
           {featured ? (

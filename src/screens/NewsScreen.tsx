@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Screen from '../components/Screen';
 import NewsCard, { NewsItem } from '../components/NewsCard';
 import EmptyState from '../components/EmptyState';

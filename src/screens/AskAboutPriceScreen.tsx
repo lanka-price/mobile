@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
@@ -153,7 +153,7 @@ export default function AskAboutPriceScreen() {
       {state.kind === 'answered' && (
         <View>
           {state.steps.length > 0 ? <TaskList steps={state.steps} t={t} /> : null}
-          <AnswerView result={state.result} t={t} />
+          <AnswerView result={state.result} t={t} onSelect={(text) => { setQuestion(text); void ask(text); }} />
         </View>
       )}
     </Screen>
@@ -199,7 +199,7 @@ function TaskList({ steps, t }: { steps: AgentStep[]; t: (key: string, d?: strin
   );
 }
 
-function AnswerView({ result, t }: { result: QueryResult; t: (key: string, d?: string) => string }) {
+function AnswerView({ result, t, onSelect }: { result: QueryResult; t: (key: string, d?: string) => string; onSelect: (text: string) => void }) {
   const response = result.response as StructuredResponse;
 
   if (response.type === 'price') {
@@ -276,6 +276,29 @@ function AnswerView({ result, t }: { result: QueryResult; t: (key: string, d?: s
     );
   }
 
+  if (response.type === 'question') {
+    const question = response as { questionText?: string };
+    return (
+      <View style={styles.answerCard}>
+        <Text style={styles.answerBody}>{question.questionText || t('askNoContent', 'No answer content was returned.')}</Text>
+      </View>
+    );
+  }
+
+  if (response.type === 'clarification') {
+    const options = Array.isArray(response.options) ? response.options as Array<{ id?: string; label?: string }> : [];
+    return (
+      <View style={styles.answerCard}>
+        <Text style={styles.answerBody}>{String(response.message ?? t('askNoContent', 'Which one do you mean?'))}</Text>
+        {options.map((option) => (
+          <Pressable key={option.id ?? option.label} style={styles.suggestionChip} onPress={() => option.label && onSelect(option.label)}>
+            <Text style={styles.suggestionText}>{option.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    );
+  }
+
   if (response.type === 'error') {
     const r = response as ErrorResponse;
     return (
@@ -287,12 +310,53 @@ function AnswerView({ result, t }: { result: QueryResult; t: (key: string, d?: s
 
   // 'answer' and 'composite_answer' and any unmodeled type: render the best available text
   // rather than silently dropping the response.
-  const r = response as AnswerResponse;
+  const extra = response as AnswerResponse & {
+    summary?: string;
+    limitations?: string[];
+    report?: Array<{ type: string; text?: string; label?: string; value?: string; headers?: string[]; rows?: string[][]; summary?: string; source?: string; url?: string; caption?: string }>;
+  };
   return (
     <View style={styles.answerCard}>
-      <Text style={styles.answerBody}>{r.content ?? (response as any).summary ?? t('askNoContent', 'No answer content was returned.')}</Text>
+      <Text style={styles.answerBody}>{extra.content ?? extra.summary ?? t('askNoContent', 'No answer content was returned.')}</Text>
+      {(extra.report ?? []).map((block, index) => (
+        <ReportBlockView key={`${block.type}-${index}`} block={block} />
+      ))}
+      {(extra.limitations ?? []).map((line) => (
+        <Text key={line} style={styles.provenanceLabel}>{line}</Text>
+      ))}
     </View>
   );
+}
+
+function ReportBlockView({ block }: { block: { type: string; text?: string; label?: string; value?: string; headers?: string[]; rows?: string[][]; summary?: string; source?: string; url?: string; caption?: string } }) {
+  if (block.type === 'metric') {
+    return <Text style={styles.priceValue}>{block.label}: {block.value}</Text>;
+  }
+  if (block.type === 'warning') {
+    return <Text style={styles.provenanceLabel}>{block.text}</Text>;
+  }
+  if (block.type === 'table' && block.headers && block.rows) {
+    return (
+      <View>
+        <Text style={styles.stepTitle}>{block.headers.join(' | ')}</Text>
+        {block.rows.slice(0, 6).map((row, index) => (
+          <Text key={index} style={styles.planLine}>{row.join(' | ')}</Text>
+        ))}
+      </View>
+    );
+  }
+  if (block.type === 'image' && block.url) {
+    return (
+      <View>
+        <Image source={{ uri: block.url }} style={styles.reportImage} />
+        <Text style={styles.provenanceLabel}>{[block.caption, block.source].filter(Boolean).join(' — ')}</Text>
+      </View>
+    );
+  }
+  if (block.type === 'evidence' || block.type === 'text') {
+    return <Text style={styles.answerBody}>{block.summary ?? block.text}{block.source ? `\n${block.source}` : ''}</Text>;
+  }
+  return null;
 }
 
 const styles = StyleSheet.create({
@@ -351,6 +415,13 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: theme.spacing.sm,
     marginBottom: theme.spacing.md,
+  },
+  reportImage: {
+    width: '100%',
+    height: 180,
+    borderRadius: theme.radii.md,
+    marginTop: theme.spacing.sm,
+    backgroundColor: theme.colors.cultured,
   },
   suggestionChip: {
     backgroundColor: theme.colors.cultured,
