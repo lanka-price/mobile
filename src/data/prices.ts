@@ -29,8 +29,68 @@ async function rowsOf<T>(result: { data: T[] | null; error: { message: string } 
   return result.data ?? [];
 }
 
+/** Produce categories shown on Home / Prices / Season. Fish-only markets are excluded. */
+export const PRODUCE_CATEGORIES = [
+  'Vegetables',
+  'Fruits',
+  'Rice',
+  'Pulses & Condiments',
+  'Coconuts & Eggs',
+  'Other',
+] as const;
+
 export async function fetchMarkets(): Promise<Market[]> {
   return rowsOf(await supabase.from('market').select('id, name').order('name'));
+}
+
+/**
+ * Markets that published at least one produce price recently.
+ * Fish-only markets (and empty markets) are omitted so the selector never opens onto "no data".
+ */
+export async function fetchActiveProduceMarkets(days = 21): Promise<Market[]> {
+  const [markets, commodities] = await Promise.all([fetchMarkets(), fetchCommodities()]);
+  const produceIds = commodities
+    .filter((commodity) => {
+      const category = commodity.category?.trim() || 'Other';
+      return category !== 'Fish' && (PRODUCE_CATEGORIES as readonly string[]).includes(category);
+    })
+    .map((commodity) => commodity.id);
+  if (produceIds.length === 0 || markets.length === 0) return markets;
+
+  const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
+  const active = new Set<number>();
+  // Query in chunks — PostgREST `in` filters stay under URL limits.
+  const chunkSize = 80;
+  for (let i = 0; i < produceIds.length; i += chunkSize) {
+    const chunk = produceIds.slice(i, i + chunkSize);
+    const rows = await rowsOf(
+      await supabase
+        .from('price')
+        .select('market_id')
+        .gte('date', since)
+        .in('commodity_id', chunk)
+        .limit(4000)
+    );
+    for (const row of rows) active.add(row.market_id);
+  }
+  const filtered = markets.filter((market) => active.has(market.id));
+  return filtered.length > 0 ? filtered : markets;
+}
+
+/** Markets that have recent observations for one crop (compare-markets picker). */
+export async function fetchMarketsForCommodity(commodityId: number, days = 90): Promise<Market[]> {
+  const markets = await fetchMarkets();
+  const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
+  const rows = await rowsOf(
+    await supabase
+      .from('price')
+      .select('market_id')
+      .eq('commodity_id', commodityId)
+      .gte('date', since)
+      .limit(4000)
+  );
+  const active = new Set(rows.map((row) => row.market_id));
+  return markets.filter((market) => active.has(market.id));
 }
 
 let commodityCache: { at: number; rows: Commodity[] } | null = null;
@@ -105,6 +165,8 @@ export async function fetchBoard(marketId: number): Promise<{ date: string | nul
   for (const row of rows) {
     const commodity = byId.get(row.commodity_id);
     if (!commodity || row.price_avg == null) continue;
+    // Farmer produce board — skip Fish so empty fish rows never mix into vegetable markets.
+    if ((commodity.category?.trim() || '') === 'Fish') continue;
     const name = commodity.name.trim().toLowerCase();
     if (seenIds.has(row.commodity_id) || seenNames.has(name)) continue;
     seenIds.add(row.commodity_id);

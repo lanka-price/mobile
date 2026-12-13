@@ -4,7 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
 import { formatPrice, formatQuotedPrice } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
-import { getCropIconComponent } from './icons/CropIcons';
+import { localizeMarketName } from '../i18n/marketNames';
+import CropBadge from './icons/CropBadge';
 
 interface PriceRowProps {
   name: string;
@@ -15,6 +16,8 @@ interface PriceRowProps {
   marketName?: string | null;
   /** Change vs previous day in Rs. Positive = up, negative = down. */
   trend?: number | null;
+  /** Show market under the crop name (Home). Prices screen already shows market above the list. */
+  showMarket?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }
@@ -22,11 +25,10 @@ interface PriceRowProps {
 export default function PriceRow({
   name,
   priceAvg,
-  priceLow,
-  priceHigh,
   unit,
   marketName,
   trend,
+  showMarket = false,
   onPress,
   style,
 }: PriceRowProps) {
@@ -37,20 +39,12 @@ export default function PriceRow({
 
   const isUp = (trend ?? 0) > 0;
   const isDown = (trend ?? 0) < 0;
-  // A higher wholesale price is an up move for the farmer selling the crop.
   const trendColor = isUp
     ? theme.colors.oceanGreen
     : isDown
       ? theme.colors.bittersweet
       : theme.colors.davysGray;
-  const trendBg = isUp
-    ? 'rgba(31, 122, 77, 0.14)'
-    : isDown
-      ? 'rgba(180, 35, 24, 0.12)'
-      : theme.colors.cultured;
   const trendIcon = isUp ? 'caret-up' : isDown ? 'caret-down' : 'remove-outline';
-
-  const { component: CropSvgIcon, bg: avatarBg } = getCropIconComponent(name);
 
   return (
     <Pressable
@@ -60,93 +54,70 @@ export default function PriceRow({
       accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${
         trend == null ? '' : trend > 0 ? `, ${t('upLabel')}` : trend < 0 ? `, ${t('downLabel')}` : `, ${t('sameLabel')}`
       }`}
-      style={({ pressed }) => [
-        styles.rowCard,
-        pressed && styles.pressed,
-        style,
-      ]}
+      style={({ pressed }) => [styles.rowCard, pressed && styles.pressed, style]}
     >
-      {/* SVG Produce Vector Icon Avatar */}
-      <View style={[styles.avatarBox, { backgroundColor: avatarBg }]}>
-        <CropSvgIcon size={30} />
-      </View>
+      <CropBadge name={name} size={48} />
 
-      {/* Main Info Section */}
       <View style={styles.mainInfo}>
         <Text style={styles.cropTitle} numberOfLines={1}>
           {localizedName}
         </Text>
-
-        <View style={styles.subDetailRow}>
-          {localizedName !== name && (
-            <Text style={styles.secondaryTitle} numberOfLines={1}>
-              {name} ·{' '}
-            </Text>
-          )}
+        {showMarket && marketName ? (
           <Text style={styles.marketText} numberOfLines={1}>
-            {marketName ? t(marketName, marketName) : ''}
+            {localizeMarketName(marketName, t)}
           </Text>
-        </View>
-
-        {priceLow != null && priceHigh != null && Math.round(priceLow) !== Math.round(priceHigh) ? (
-          <Text style={styles.rangeText}>
-            {formatPrice(priceLow)}–{formatPrice(priceHigh).replace(/^Rs\.\s*/, '')}
+        ) : localizedName !== name ? (
+          <Text style={styles.secondaryTitle} numberOfLines={1}>
+            {name}
           </Text>
         ) : null}
       </View>
 
       <View style={styles.priceSection}>
-        <Text style={styles.priceMain}>{formatQuotedPrice(priceAvg, unit)}</Text>
+        <Text style={styles.priceMain} numberOfLines={1}>
+          {formatPrice(priceAvg)}
+        </Text>
         {trend != null ? (
-          <View style={[styles.trendBadge, { backgroundColor: trendBg }]}>
+          <View style={styles.trendRow}>
             <Ionicons name={trendIcon as 'caret-up'} size={12} color={trendColor} />
             <Text style={[styles.trendText, { color: trendColor }]}>
-              {isUp || isDown ? `${formatPrice(Math.abs(trend))} ` : ''}
               {isUp ? t('upLabel') : isDown ? t('downLabel') : t('sameLabel')}
             </Text>
           </View>
         ) : null}
       </View>
 
-      {onPress && (
-        <View style={styles.chevronBox}>
-          <Ionicons name="chevron-forward" size={18} color={theme.colors.spanishGray} />
-        </View>
-      )}
+      {onPress ? (
+        <Ionicons name="chevron-forward" size={18} color={theme.colors.spanishGray} style={styles.chevron} />
+      ) : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   rowCard: {
-    backgroundColor: theme.colors.white,
+    backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: theme.colors.border,
     paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.md,
+    paddingVertical: theme.spacing.sm + 2,
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: theme.spacing.sm + 2,
-    ...theme.shadows.card,
-    minHeight: 78,
+    gap: theme.spacing.sm,
+    minHeight: 72,
   },
   pressed: {
-    opacity: 0.82,
+    opacity: 0.88,
     backgroundColor: theme.colors.cultured,
   },
-  avatarBox: {
-    width: 52,
-    height: 52,
-    borderRadius: theme.radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: theme.spacing.md,
-  },
   mainInfo: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 72,
     justifyContent: 'center',
-    marginRight: theme.spacing.sm,
   },
   cropTitle: {
     fontFamily: theme.fontFamily.bold,
@@ -154,54 +125,45 @@ const styles = StyleSheet.create({
     color: theme.colors.eerieBlack,
     lineHeight: 26,
   },
-  subDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-  },
   secondaryTitle: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.xs,
     color: theme.colors.sonicSilver,
+    marginTop: 2,
   },
   marketText: {
     fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.xs,
     color: theme.colors.davysGray,
     textTransform: 'uppercase',
-  },
-  rangeText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.sonicSilver,
-    marginTop: 3,
+    marginTop: 2,
   },
   priceSection: {
+    flexGrow: 0,
+    flexShrink: 0,
     alignItems: 'flex-end',
     justifyContent: 'center',
+    maxWidth: '42%',
   },
   priceMain: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.md,
     lineHeight: 26,
-    color: theme.colors.leafGreen,
+    color: theme.colors.forest,
     textAlign: 'right',
   },
-  trendBadge: {
+  trendRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: theme.radii.sm,
-    gap: 3,
-    marginTop: 4,
+    gap: 2,
+    marginTop: 2,
   },
   trendText: {
-    fontFamily: theme.fontFamily.bold,
+    fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.xs,
   },
-  chevronBox: {
-    marginLeft: theme.spacing.xs,
-    justifyContent: 'center',
+  chevron: {
+    flexGrow: 0,
+    flexShrink: 0,
   },
 });

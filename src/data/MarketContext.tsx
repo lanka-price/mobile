@@ -1,13 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  fetchMarkets,
+  fetchActiveProduceMarkets,
   preferredMarket,
   readSavedMarketId,
   saveMarketId,
 } from './prices';
 import type { Market } from '../types/db';
+import { readCache, writeCache } from './cache';
 
 type MarketContextValue = {
+  /** Produce markets with recent data only — fish-only / empty markets excluded. */
   markets: Market[];
   marketId: number | null;
   ready: boolean;
@@ -32,14 +34,24 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
   const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
+    const [cached, saved] = await Promise.all([
+      readCache<Market[]>('markets'),
+      readSavedMarketId().catch(() => null),
+    ]);
+    if (Array.isArray(cached) && cached.length > 0) {
+      setMarkets((current) => current.length ? current : cached);
+      setMarketId((current) => current ?? preferredMarket(cached, saved)?.id ?? null);
+      setReady(true);
+    }
     try {
-      const list = await fetchMarkets();
-      const saved = await readSavedMarketId();
+      const list = await fetchActiveProduceMarkets();
+      if (list.length === 0 && cached?.length) return;
       setMarkets(list);
-      setMarketId((current) => current ?? preferredMarket(list, saved)?.id ?? null);
+      setMarketId((current) => list.some((market) => market.id === current) ? current : preferredMarket(list, saved)?.id ?? null);
       setFailed(list.length === 0);
+      if (list.length > 0) await writeCache('markets', list);
     } catch {
-      setFailed(true);
+      setFailed(!cached?.length);
     } finally {
       setReady(true);
     }

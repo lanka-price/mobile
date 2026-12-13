@@ -64,13 +64,24 @@ export default function AskAboutPriceScreen() {
         runId,
         commodityId,
         marketId,
+        observedDate,
+        unit,
+        screen: 'ask',
       });
       const result = await query({
         message: String(payload.message),
         language,
         sessionId,
         runId,
-        context: commodityId != null ? { commodityId, marketId } : undefined,
+        context: payload.context as
+          | {
+              commodityId?: number;
+              marketId?: number;
+              observedDate?: string;
+              unit?: string;
+              screen?: 'ask';
+            }
+          | undefined,
       });
       setTimeout(() => watch.stop(), 800);
 
@@ -119,7 +130,7 @@ export default function AskAboutPriceScreen() {
         )
       );
     },
-    [commodityId, marketId, language, sessionId, t, turns]
+    [commodityId, marketId, observedDate, unit, language, sessionId, t, turns]
   );
 
   const busy = turns.some((turn) => turn.pending);

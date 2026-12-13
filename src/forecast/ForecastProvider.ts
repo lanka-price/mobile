@@ -80,7 +80,26 @@ export async function getForecastForSeries(
     });
     return rows.map((r) => mapOptionERow(r, args.product, args.market));
   }
-  return [];
+
+  // legacy_supabase — read the GRU `prediction` table when rows exist.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const client = supabase as any;
+  const { data, error } = await client
+    .from('prediction')
+    .select('commodity_id, market_id, model_date, horizon_day, price_avg, price_low, price_high, created_at')
+    .eq('commodity_id', args.commodityId)
+    .eq('market_id', args.marketId)
+    .order('model_date', { ascending: false })
+    .limit(60);
+
+  if (error || !data?.length) return [];
+  const rows = data as Prediction[];
+  const latest = rows[0].model_date;
+  return mapLegacyPredictions(
+    rows.filter((row) => row.model_date === latest),
+    args.product,
+    args.market
+  );
 }
 
 /** Normalizes an already-fetched batch of legacy `prediction` rows (ForecastScreen's existing query shape). */

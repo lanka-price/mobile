@@ -13,6 +13,7 @@ import { FARMER_CROPS, formatQuotedPrice } from '../utils/format';
 import type { Commodity } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
+import CropBadge from '../components/icons/CropBadge';
 
 type Card = SeasonCompare & { name: string; unit: string | null };
 
@@ -108,7 +109,12 @@ export default function SeasonScreen() {
                   })
                 }
               >
-                <Text style={styles.cardTitle}>{localName}</Text>
+                <View style={styles.cardHeader}>
+                  <CropBadge name={card.name} size={48} />
+                  <Text style={styles.cardTitle} numberOfLines={1}>
+                    {localName}
+                  </Text>
+                </View>
                 <Text style={styles.cardLine}>
                   {t('thisPeriod')}: {formatQuotedPrice(card.recentAvg, card.unit)}
                 </Text>
@@ -135,12 +141,6 @@ export default function SeasonScreen() {
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    color: theme.colors.eerieBlack,
-    marginTop: theme.spacing.xs,
-  },
   subheading: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
@@ -176,21 +176,33 @@ const styles = StyleSheet.create({
   },
   pillTextActive: {
     fontFamily: theme.fontFamily.bold,
-    color: theme.colors.white,
+    color: theme.colors.paper,
   },
   card: {
-    backgroundColor: theme.colors.white,
+    backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
     marginBottom: theme.spacing.md,
   },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.sm,
+  },
   cardTitle: {
+    flex: 1,
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.lg,
-    color: theme.colors.eerieBlack,
-    marginBottom: theme.spacing.xs,
+    color: theme.colors.forest,
+  },
+  heading: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.xl,
+    color: theme.colors.forest,
+    marginTop: theme.spacing.xs,
   },
   cardLine: {
     fontFamily: theme.fontFamily.medium,

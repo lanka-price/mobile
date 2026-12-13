@@ -8,6 +8,17 @@ import { formatQuotedPrice, isStalePrice } from './utils/format.js';
 import { safeHttpUrl } from './utils/links.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
+import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
+
+test('official badge slugs match common crop names', () => {
+  assert.equal(resolveBadgeSlug('Tomato'), 'tomato');
+  assert.equal(resolveBadgeSlug('Big Onion'), 'big-onion');
+  assert.equal(resolveBadgeSlug('Green Chilli'), 'green-chilli');
+  assert.equal(resolveBadgeSlug('Nadu Rice'), 'nadu-rice');
+  assert.equal(resolveBadgeSlug('Papaw'), 'papaya');
+  assert.equal(resolveBadgeSlug('Manioc'), 'cassava');
+  assert.equal(resolveBadgeSlug('Unknown Crop XYZ'), 'other-products');
+});
 
 test('price formatter shows the rupee and the unit once', () => {
   assert.equal(formatQuotedPrice(575, 'Rs./kg'), 'Rs. 575/kg');
@@ -44,6 +55,23 @@ test('Singlish is sent unchanged and the card is only context', () => {
   });
   assert.equal(body.message, message);
   assert.deepEqual(body.context, { commodityId: 12, marketId: 8 });
+  const withCard = buildAskPayload({
+    message,
+    language: 'en',
+    runId: 'run_1b',
+    commodityId: 12,
+    marketId: 8,
+    observedDate: '2026-12-11',
+    unit: 'kg',
+    screen: 'detail',
+  });
+  assert.deepEqual(withCard.context, {
+    commodityId: 12,
+    marketId: 8,
+    observedDate: '2026-12-11',
+    unit: 'kg',
+    screen: 'detail',
+  });
   const general = buildAskPayload({ message: '  weather eka balala kiyanna  ', language: 'si', runId: 'run_2' });
   assert.equal(general.message, 'weather eka balala kiyanna');
   assert.equal('context' in general, false);

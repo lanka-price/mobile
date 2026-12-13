@@ -15,13 +15,20 @@ import { readCache, writeCache } from '../data/cache';
 import { fetchBoard, quoteChange, type Quote } from '../data/prices';
 import { formatCategory, formatFullDate, isStalePrice } from '../utils/format';
 import StaleBanner from '../components/StaleBanner';
-import type { RootStackParamList } from '../navigation/types';
+import UniversalCompareModal from '../components/charts/UniversalCompareModal';
+import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 
 type SortOption = 'default' | 'high-low' | 'low-high';
+type PricesNav = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList, 'Prices'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 export default function PricesScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<PricesNav>();
   const insets = useSafeAreaInsets();
   const { t, language } = useI18n();
   const { markets, marketId, ready, select } = useMarket();
@@ -33,6 +40,7 @@ export default function PricesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
 
   const load = useCallback(
     async (mode: 'load' | 'refresh') => {
@@ -128,9 +136,10 @@ export default function PricesScreen() {
         ListHeaderComponent={
           <View>
             <Text style={styles.heading}>{t('marketPricesTitle')}</Text>
+            <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
             <Text style={styles.subheading}>
               {recordedDate
-                ? `${selectedMarket?.name ?? ''} · ${formatFullDate(recordedDate, language)}`
+                ? `${formatFullDate(recordedDate, language)} · ${t('wholesaleShort', 'Wholesale')} · ${t('perKg', 'per kg')}`
                 : t('officialNote')}
             </Text>
             {recordedDate && isStalePrice(recordedDate) ? <StaleBanner date={recordedDate} /> : null}
@@ -151,29 +160,39 @@ export default function PricesScreen() {
                 </Pressable>
               ) : null}
             </View>
-            <View style={styles.sortRow}>
-              {(
-                [
-                  ['default', 'sortCategory'],
-                  ['high-low', 'sortHigh'],
-                  ['low-high', 'sortLow'],
-                ] as const
-              ).map(([key, label]) => {
-                const active = sortOption === key;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => setSortOption(key)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                    style={[styles.sortPill, active && styles.sortPillActive]}
-                  >
-                    <Text style={[styles.sortText, active && styles.sortTextActive]}>{t(label)}</Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.filterRow}>
+              <View style={styles.sortRow}>
+                {(
+                  [
+                    ['default', 'sortCategory'],
+                    ['high-low', 'sortHigh'],
+                    ['low-high', 'sortLow'],
+                  ] as const
+                ).map(([key, label]) => {
+                  const active = sortOption === key;
+                  return (
+                    <Pressable
+                      key={key}
+                      onPress={() => setSortOption(key)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={[styles.sortPill, active && styles.sortPillActive]}
+                    >
+                      <Text style={[styles.sortText, active && styles.sortTextActive]}>{t(label)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                style={styles.compareButton}
+                onPress={() => setCompareOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('comparePrices')}
+              >
+                <Text style={styles.compareButtonText}>{t('comparePrices')}</Text>
+                <Ionicons name="expand-outline" size={18} color={theme.colors.paper} />
+              </Pressable>
             </View>
-            <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
           </View>
         }
         ListEmptyComponent={
@@ -202,8 +221,6 @@ export default function PricesScreen() {
             <PriceRow
               name={item.quote.commodity.name}
               priceAvg={item.quote.price.price_avg}
-              priceLow={item.quote.price.price_low}
-              priceHigh={item.quote.price.price_high}
               unit={item.quote.commodity.unit}
               marketName={selectedMarket?.name}
               trend={quoteChange(item.quote)}
@@ -217,6 +234,15 @@ export default function PricesScreen() {
             />
           )
         }
+      />
+      <UniversalCompareModal
+        visible={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        mode="crops"
+        marketId={marketId}
+        marketName={selectedMarket?.name}
+        quotes={quotes}
+        language={language}
       />
     </Screen>
   );
@@ -236,7 +262,7 @@ const styles = StyleSheet.create({
   heading: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xl,
-    color: theme.colors.eerieBlack,
+    color: theme.colors.forest,
     marginTop: theme.spacing.xs,
   },
   subheading: {
@@ -250,14 +276,38 @@ const styles = StyleSheet.create({
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.cultured,
+    backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: theme.colors.border,
     paddingHorizontal: theme.spacing.md,
     minHeight: 56,
     marginBottom: theme.spacing.sm,
     gap: theme.spacing.sm,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+    flexWrap: 'wrap',
+  },
+  compareButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: theme.spacing.xs,
+    backgroundColor: theme.colors.forest,
+    borderRadius: theme.radii.lg,
+    minHeight: 48,
+    paddingHorizontal: theme.spacing.md,
+    flexGrow: 0,
+  },
+  compareButtonText: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.paper,
   },
   searchInput: {
     flex: 1,
@@ -270,7 +320,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
+    flexShrink: 1,
   },
   sortPill: {
     paddingHorizontal: theme.spacing.md,
@@ -290,7 +340,7 @@ const styles = StyleSheet.create({
   },
   sortTextActive: {
     fontFamily: theme.fontFamily.bold,
-    color: theme.colors.white,
+    color: theme.colors.paper,
   },
   pills: {
     flexDirection: 'row',

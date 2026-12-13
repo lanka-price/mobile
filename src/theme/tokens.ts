@@ -3,23 +3,27 @@
 // import from here instead.
 
 export const colors = {
-  // Warm market-day surfaces. High contrast for reading outdoors.
-  white: '#FFF8EE',
-  cultured: '#F3E6D0',
-  border: '#E2D3BC',
+  // Warm market-day surfaces aligned with the badge / landscape chart pack.
+  white: '#F7F6F0',
+  /** True white cards / inputs on the cream page (landscape mockups). */
+  paper: '#FFFFFF',
+  cultured: '#EDF2DA',
+  border: '#D7D9C8',
 
-  eerieBlack: '#1C140C',
-  onyx: '#3D3428',
-  davysGray: '#3D3428',
-  sonicSilver: '#5C5346',
-  spanishGray: '#5C5346',
+  eerieBlack: '#292A23',
+  onyx: '#3D3E34',
+  davysGray: '#3D3E34',
+  sonicSilver: '#5C5D52',
+  spanishGray: '#5C5D52',
 
-  // Leaf green is the main action color. salmonPink and oceanGreen keep the same
-  // value so existing styles stay valid.
+  // Forest green from the chart handoff. salmonPink / oceanGreen stay as aliases.
   salmonPink: '#1F7A4D',
   leafGreen: '#1F7A4D',
   primary: '#1F7A4D',
   positive: '#1F7A4D',
+  forest: '#1E3F2E',
+  badgeGreen: '#539058',
+  badgeTile: '#EDF2DA',
   bittersweet: '#B42318',
   negative: '#B42318',
   oceanGreen: '#1F7A4D',
@@ -53,7 +57,7 @@ export const spacing = {
 } as const;
 
 export const radii = {
-  sm: 5, // inputs, small controls, button corners
-  md: 10, // cards, chips, modals
-  lg: 14, // large surfaces, bottom sheets
+  sm: 8, // inputs, small controls, button corners
+  md: 13, // badge tile corners / cards
+  lg: 18, // large surfaces, primary buttons
 } as const;

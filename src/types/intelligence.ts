@@ -128,4 +128,9 @@ export interface AskContext {
   commodityId?: number;
   marketId?: number;
   observationId?: string;
+  observedDate?: string;
+  unit?: string;
+  screen?: 'home' | 'prices' | 'detail' | 'ask' | 'season';
+  candidateCommodityIds?: number[];
+  candidateMarketIds?: number[];
 }

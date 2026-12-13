@@ -12,6 +12,7 @@ import {
 import { SafeAreaView, Edge, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../theme/theme';
 import LanguageSelector from './LanguageSelector';
+import { LeafMark } from './icons/LeafMark';
 import { useI18n } from '../i18n/I18nContext';
 
 interface ScreenProps extends PropsWithChildren {
@@ -43,7 +44,7 @@ export default function Screen({
       {showTopBar && (
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
-            <Text style={styles.brandBadgeText}>🌿</Text>
+            <LeafMark size={22} />
             <View style={styles.brandCopy}>
               <Text style={styles.brandName} numberOfLines={1}>{t('appName')}</Text>
               <Text style={styles.brandTagline} numberOfLines={2}>{t('tagline')}</Text>
@@ -119,9 +120,6 @@ const styles = StyleSheet.create({
   brandCopy: {
     flex: 1,
     minWidth: 0,
-  },
-  brandBadgeText: {
-    fontSize: 18,
   },
   brandName: {
     fontFamily: theme.fontFamily.bold,

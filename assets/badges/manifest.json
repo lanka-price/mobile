@@ -1,0 +1,230 @@
+{
+  "carrot": {
+    "file": "svg/vegetables/carrot.svg",
+    "labelEn": "Carrot",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "potato": {
+    "file": "svg/vegetables/potato.svg",
+    "labelEn": "Potato",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "tomato": {
+    "file": "svg/vegetables/tomato.svg",
+    "labelEn": "Tomato",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "big-onion": {
+    "file": "svg/vegetables/big-onion.svg",
+    "labelEn": "Big onion",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "red-onion": {
+    "file": "svg/vegetables/red-onion.svg",
+    "labelEn": "Red onion",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "green-chilli": {
+    "file": "svg/vegetables/green-chilli.svg",
+    "labelEn": "Green chilli",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "capsicum": {
+    "file": "svg/vegetables/capsicum.svg",
+    "labelEn": "Capsicum",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "brinjal": {
+    "file": "svg/vegetables/brinjal.svg",
+    "labelEn": "Brinjal",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "beans": {
+    "file": "svg/vegetables/beans.svg",
+    "labelEn": "Beans",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "cabbage": {
+    "file": "svg/vegetables/cabbage.svg",
+    "labelEn": "Cabbage",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "pumpkin": {
+    "file": "svg/vegetables/pumpkin.svg",
+    "labelEn": "Pumpkin",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "leeks": {
+    "file": "svg/vegetables/leeks.svg",
+    "labelEn": "Leeks",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "cucumber": {
+    "file": "svg/vegetables/cucumber.svg",
+    "labelEn": "Cucumber",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "beetroot": {
+    "file": "svg/vegetables/beetroot.svg",
+    "labelEn": "Beetroot",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "banana": {
+    "file": "svg/fruit/banana.svg",
+    "labelEn": "Banana",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "mango": {
+    "file": "svg/fruit/mango.svg",
+    "labelEn": "Mango",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "papaya": {
+    "file": "svg/fruit/papaya.svg",
+    "labelEn": "Papaya",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "pineapple": {
+    "file": "svg/fruit/pineapple.svg",
+    "labelEn": "Pineapple",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "lime": {
+    "file": "svg/fruit/lime.svg",
+    "labelEn": "Lime",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "watermelon": {
+    "file": "svg/fruit/watermelon.svg",
+    "labelEn": "Watermelon",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "coconut": {
+    "file": "svg/fruit/coconut.svg",
+    "labelEn": "Coconut",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "rice": {
+    "file": "svg/staples/rice.svg",
+    "labelEn": "Rice",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "nadu-rice": {
+    "file": "svg/staples/nadu-rice.svg",
+    "labelEn": "Nadu rice",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "red-lentils": {
+    "file": "svg/staples/red-lentils.svg",
+    "labelEn": "Red lentils",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "dried-chilli": {
+    "file": "svg/staples/dried-chilli.svg",
+    "labelEn": "Dried chilli",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "garlic": {
+    "file": "svg/staples/garlic.svg",
+    "labelEn": "Garlic",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "cassava": {
+    "file": "svg/staples/cassava.svg",
+    "labelEn": "Cassava",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "tuna": {
+    "file": "svg/seafood/tuna.svg",
+    "labelEn": "Tuna",
+    "group": "seafood",
+    "categoryBadge": false
+  },
+  "sardinella": {
+    "file": "svg/seafood/sardinella.svg",
+    "labelEn": "Sardinella",
+    "group": "seafood",
+    "categoryBadge": false
+  },
+  "prawn": {
+    "file": "svg/seafood/prawn.svg",
+    "labelEn": "Prawn",
+    "group": "seafood",
+    "categoryBadge": false
+  },
+  "crab": {
+    "file": "svg/seafood/crab.svg",
+    "labelEn": "Crab",
+    "group": "seafood",
+    "categoryBadge": false
+  },
+  "dried-fish": {
+    "file": "svg/seafood/dried-fish.svg",
+    "labelEn": "Dried fish",
+    "group": "seafood",
+    "categoryBadge": false
+  },
+  "vegetables": {
+    "file": "svg/categories/vegetables.svg",
+    "labelEn": "Vegetables",
+    "group": "vegetables",
+    "categoryBadge": true
+  },
+  "fruits": {
+    "file": "svg/categories/fruits.svg",
+    "labelEn": "Fruit",
+    "group": "fruit",
+    "categoryBadge": true
+  },
+  "staples": {
+    "file": "svg/categories/staples.svg",
+    "labelEn": "Raw staples",
+    "group": "staples",
+    "categoryBadge": true
+  },
+  "seafood": {
+    "file": "svg/categories/seafood.svg",
+    "labelEn": "Fish & seafood",
+    "group": "seafood",
+    "categoryBadge": true
+  },
+  "all-products": {
+    "file": "svg/categories/all-products.svg",
+    "labelEn": "All products",
+    "group": "other",
+    "categoryBadge": true
+  },
+  "other-products": {
+    "file": "svg/categories/other-products.svg",
+    "labelEn": "Other products",
+    "group": "other",
+    "categoryBadge": true
+  }
+}

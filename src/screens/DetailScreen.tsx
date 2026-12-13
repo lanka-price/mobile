@@ -6,7 +6,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import EmptyState from '../components/EmptyState';
 import StatBox from '../components/StatBox';
-import PriceAreaChart from '../components/charts/PriceAreaChart';
+import PriceAreaChart, { type GuideLevels } from '../components/charts/PriceAreaChart';
+import LandscapeChartModal from '../components/charts/LandscapeChartModal';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
@@ -17,7 +18,11 @@ import StaleBanner from '../components/StaleBanner';
 import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
-import { getCropIconComponent } from '../components/icons/CropIcons';
+import CropBadge from '../components/icons/CropBadge';
+import { getForecastForSeries } from '../forecast/ForecastProvider';
+import { forecastGuideLevels } from '../components/charts/alignSeries';
+import { supabase } from '../utils/supabase';
+import { localizeMarketName } from '../i18n/marketNames';
 
 const WINDOWS = [
   { days: 30, label: 'window30' },
@@ -39,9 +44,11 @@ export default function DetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const [landscapeOpen, setLandscapeOpen] = useState(false);
+  const [guides, setGuides] = useState<GuideLevels | null>(null);
+  const [guidesFromForecast, setGuidesFromForecast] = useState(false);
 
   const localizedName = t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName);
-  const { component: CropSvgIcon, bg: avatarBg } = getCropIconComponent(commodityName);
 
   useEffect(() => {
     if (!ready || marketId != null || !marketName) return;
@@ -59,10 +66,37 @@ export default function DetailScreen() {
       try {
         const rows = await fetchHistory(commodityId, marketId, windowDays);
         setHistory(rows);
-        setUnit(rows[rows.length - 1]?.unit ?? null);
-        const anchor = rows[rows.length - 1]?.date ?? new Date().toISOString().slice(0, 10);
+        const last = rows[rows.length - 1] ?? null;
+        setUnit(last?.unit ?? null);
+        const anchor = last?.date ?? new Date().toISOString().slice(0, 10);
         const [compared] = await fetchSeasonCompare(marketId, [commodityId], anchor);
         setSeason(compared ?? null);
+
+        const marketLabel = markets.find((market) => market.id === marketId)?.name ?? marketName ?? '';
+        const forecast = await getForecastForSeries(supabase as never, {
+          commodityId,
+          marketId,
+          product: commodityName,
+          market: marketLabel,
+        }).catch(() => []);
+        const fromModel = forecastGuideLevels(
+          forecast.map((row) => ({ predictedPrice: row.predictedPrice }))
+        );
+        if (fromModel) {
+          setGuides(fromModel);
+          setGuidesFromForecast(true);
+        } else if (
+          last?.price_low != null &&
+          last?.price_high != null &&
+          last?.price_avg != null &&
+          last.price_low < last.price_high
+        ) {
+          setGuides({ min: last.price_low, avg: last.price_avg, max: last.price_high });
+          setGuidesFromForecast(false);
+        } else {
+          setGuides(null);
+          setGuidesFromForecast(false);
+        }
         setError(false);
       } catch {
         setError(true);
@@ -71,7 +105,7 @@ export default function DetailScreen() {
         setRefreshing(false);
       }
     },
-    [commodityId, marketId, windowDays]
+    [commodityId, commodityName, marketId, marketName, markets, windowDays]
   );
 
   useEffect(() => {
@@ -100,18 +134,29 @@ export default function DetailScreen() {
   return (
     <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={() => load('refresh')} showTopBar={false}>
       <View style={styles.headerRow}>
-        <View style={[styles.avatar, { backgroundColor: avatarBg }]}>
-          <CropSvgIcon size={34} />
-        </View>
+        <CropBadge name={commodityName} size={56} />
         <View style={styles.headerText}>
           <Text style={styles.heading}>{localizedName}</Text>
           {localizedName !== commodityName ? <Text style={styles.original}>{commodityName}</Text> : null}
           <Text style={styles.subheading}>
-            {[selectedMarket?.name, latest ? formatFullDate(latest.date, language) : null].filter(Boolean).join(' · ')}
+            {[
+              selectedMarket ? localizeMarketName(selectedMarket.name, t) : null,
+              t('wholesaleShort', 'Wholesale'),
+            ]
+              .filter(Boolean)
+              .join(', ')}
           </Text>
-          {latest ? <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit)}</Text> : null}
         </View>
       </View>
+
+      {latest ? (
+        <View style={styles.priceBlock}>
+          <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit)}</Text>
+          <Text style={styles.lastPriceMeta}>
+            {t('lastPriceLabel', 'Last price')}: {formatFullDate(latest.date, language)}
+          </Text>
+        </View>
+      ) : null}
 
       <Text style={styles.honest}>{t('notAForecast')}</Text>
 
@@ -162,7 +207,21 @@ export default function DetailScreen() {
           ) : null}
 
           <View style={styles.card}>
-            <PriceAreaChart items={history.map((row) => ({ value: row.price_avg, date: row.date }))} />
+            <View style={styles.chartHeader}>
+              <Text style={styles.chartTitle}>{t('priceMovement', 'How the price changed')}</Text>
+              <Pressable
+                style={styles.viewLarger}
+                onPress={() => setLandscapeOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('viewLarger')}
+              >
+                <Ionicons name="expand-outline" size={16} color={theme.colors.forest} />
+                <Text style={styles.viewLargerText}>{t('viewLarger')}</Text>
+              </Pressable>
+            </View>
+            <PriceAreaChart
+              items={history.map((row) => ({ value: row.price_avg, date: row.date }))}
+            />
           </View>
 
           <View style={styles.seasonCard}>
@@ -185,11 +244,25 @@ export default function DetailScreen() {
               })
             }
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.white} />
+            <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.paper} />
             <Text style={styles.askButtonText}>{t('askAboutPriceButton')}</Text>
           </Pressable>
         </>
       )}
+
+      <LandscapeChartModal
+        visible={landscapeOpen}
+        onClose={() => setLandscapeOpen(false)}
+        commodityId={commodityId}
+        commodityName={commodityName}
+        marketId={marketId}
+        marketName={selectedMarket?.name}
+        unit={unit}
+        language={language}
+        items={history.map((row) => ({ value: row.price_avg, date: row.date }))}
+        guides={guides}
+        guidesFromForecast={guidesFromForecast}
+      />
     </Screen>
   );
 }
@@ -198,34 +271,37 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: theme.spacing.sm,
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.md,
     marginTop: theme.spacing.xs,
-  },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: theme.radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: theme.spacing.md,
   },
   headerText: { flex: 1 },
   heading: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xl,
-    color: theme.colors.eerieBlack,
+    lineHeight: 32,
+    color: theme.colors.forest,
   },
   original: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
     color: theme.colors.sonicSilver,
   },
+  priceBlock: {
+    marginBottom: theme.spacing.sm,
+  },
   latest: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    lineHeight: 34,
-    color: theme.colors.leafGreen,
-    marginBottom: theme.spacing.sm,
+    fontSize: theme.fontSize.xxl,
+    lineHeight: 40,
+    color: theme.colors.forest,
+  },
+  lastPriceMeta: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 24,
+    color: theme.colors.sonicSilver,
+    marginTop: 2,
   },
   subheading: {
     fontFamily: theme.fontFamily.medium,
@@ -235,16 +311,10 @@ const styles = StyleSheet.create({
   },
   honest: {
     fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
-    lineHeight: 24,
+    fontSize: theme.fontSize.xs,
+    color: theme.colors.sonicSilver,
+    lineHeight: 20,
     marginBottom: theme.spacing.md,
-  },
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
   },
   windowRow: {
     flexDirection: 'row',
@@ -256,11 +326,14 @@ const styles = StyleSheet.create({
     paddingVertical: theme.spacing.sm,
     borderRadius: theme.radii.md,
     backgroundColor: theme.colors.cultured,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     minHeight: 44,
     justifyContent: 'center',
   },
   pillActive: {
-    backgroundColor: theme.colors.salmonPink,
+    backgroundColor: theme.colors.cultured,
+    borderColor: theme.colors.forest,
   },
   pillText: {
     fontFamily: theme.fontFamily.medium,
@@ -269,7 +342,7 @@ const styles = StyleSheet.create({
   },
   pillTextActive: {
     fontFamily: theme.fontFamily.bold,
-    color: theme.colors.white,
+    color: theme.colors.forest,
   },
   statsRow: {
     flexDirection: 'row',
@@ -283,12 +356,41 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
   },
   card: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
     marginBottom: theme.spacing.md,
+  },
+  chartHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.sm,
+  },
+  chartTitle: {
+    flex: 1,
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.lg,
+    color: theme.colors.forest,
+  },
+  viewLarger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 48,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radii.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.paper,
+  },
+  viewLargerText: {
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.forest,
   },
   seasonCard: {
     backgroundColor: theme.colors.cultured,
@@ -320,14 +422,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: theme.spacing.sm,
-    backgroundColor: theme.colors.salmonPink,
-    borderRadius: theme.radii.md,
-    minHeight: 52,
+    backgroundColor: theme.colors.forest,
+    borderRadius: theme.radii.lg,
+    minHeight: 54,
     marginBottom: theme.spacing.lg,
   },
   askButtonText: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.md,
-    color: theme.colors.white,
+    color: theme.colors.paper,
   },
 });

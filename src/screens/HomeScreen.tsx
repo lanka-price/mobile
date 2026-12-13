@@ -183,10 +183,9 @@ export default function HomeScreen() {
               key={quote.commodity.id}
               name={quote.commodity.name}
               priceAvg={quote.price.price_avg}
-              priceLow={quote.price.price_low}
-              priceHigh={quote.price.price_high}
               unit={quote.commodity.unit}
               marketName={selectedMarket?.name}
+              showMarket
               trend={quoteChange(quote)}
               onPress={() => openDetail(quote)}
             />
