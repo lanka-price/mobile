@@ -7,6 +7,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F7F6F0"
+    },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
@@ -18,10 +23,15 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#F7F6F0",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "splash": {
+        "image": "./assets/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#F7F6F0"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.lankalk.price"
@@ -33,6 +43,14 @@
       "expo-font",
       "expo-image",
       "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F7F6F0",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180
+        }
+      ],
       [
         "expo-build-properties",
         {

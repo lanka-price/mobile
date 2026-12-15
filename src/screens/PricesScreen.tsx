@@ -128,6 +128,7 @@ export default function PricesScreen() {
       <FlatList
         data={rows}
         keyExtractor={(item) => item.key}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} tintColor={theme.colors.leafGreen} colors={[theme.colors.leafGreen]} />
         }

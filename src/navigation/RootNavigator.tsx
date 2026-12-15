@@ -12,9 +12,8 @@ import SeasonScreen from '../screens/SeasonScreen';
 import NewsScreen from '../screens/NewsScreen';
 import DetailScreen from '../screens/DetailScreen';
 import AskAboutPriceScreen from '../screens/AskAboutPriceScreen';
-import { I18nProvider, useI18n } from '../i18n/I18nContext';
+import { useI18n } from '../i18n/I18nContext';
 import LanguageSelector from '../components/LanguageSelector';
-import { MarketProvider } from '../data/MarketContext';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -105,13 +104,7 @@ function StackNavigation() {
 }
 
 export default function RootNavigator() {
-  return (
-    <I18nProvider>
-      <MarketProvider>
-        <StackNavigation />
-      </MarketProvider>
-    </I18nProvider>
-  );
+  return <StackNavigation />;
 }
 
 const styles = StyleSheet.create({

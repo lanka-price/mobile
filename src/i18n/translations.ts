@@ -5,6 +5,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     // App Header & Tabs
     appName: 'Lanka Price',
     tagline: 'Farmer-First Market Intelligence',
+    splashHint: 'Official wholesale prices',
     homeTab: 'Home',
     pricesTab: 'Prices',
     seasonTab: 'Season',
@@ -238,6 +239,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     // App Header & Tabs
     appName: 'ලංකා ප්‍රයිස්',
     tagline: 'ගොවිජන වෙළඳපොළ තොරතුරු',
+    splashHint: 'නිල තොග මිල ගණන්',
     homeTab: 'මුල් පිටුව',
     pricesTab: 'මිල ගණන්',
     seasonTab: 'වාරය',
@@ -470,6 +472,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     // App Header & Tabs
     appName: 'லங்கா பிரைஸ்',
     tagline: 'விவசாய சந்தை தகவல்கள்',
+    splashHint: 'அதிகாரப்பூர்வ மொத்த விலைகள்',
     homeTab: 'முகப்பு',
     pricesTab: 'விலைகள்',
     seasonTab: 'பருவம்',
