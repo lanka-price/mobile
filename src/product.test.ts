@@ -9,6 +9,29 @@ import { safeHttpUrl } from './utils/links.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
+import { observedSeries } from './data/observedSeries.js';
+import { alignSeriesByDate, groupChartSeries } from './components/charts/alignSeries.js';
+
+test('a recorded price trend retains one source, unit and value per day', () => {
+  const row = (id: number, date: string, source_id: string, unit: string) => ({ id, date, source_id, unit, price_avg: 250 });
+  const rows = [row(1, '2026-12-11', 'CBSL', 'Rs/kg'), row(2, '2026-12-11', 'HARTI', 'Rs/kg'),
+    row(3, '2026-12-10', 'HARTI', 'Rs./kg'), row(4, '2026-12-10', 'HARTI', 'Rs/egg'),
+    row(5, '2026-12-10', 'HARTI', 'Rs/kg'), row(6, '2026-12-09', 'CBSL', 'Rs/kg')];
+  assert.deepEqual(observedSeries(rows).map(({ id }) => id), [5, 2]);
+  assert.deepEqual(observedSeries(rows, rows[0]).map(({ id }) => id), [6, 1]);
+});
+
+test('compare aligns recorded dates without filling a missing quote and keeps units on separate axes', () => {
+  const series = [
+    { id: 'a', label: 'A', color: '#000', unit: 'Rs./kg', items: [{ date: '2026-12-10', value: 200 }] },
+    { id: 'b', label: 'B', color: '#111', unit: 'Rs/kg', items: [{ date: '2026-12-11', value: 250 }] },
+    { id: 'c', label: 'C', color: '#222', unit: 'Rs/Nut', items: [{ date: '2026-12-11', value: 120 }] },
+  ];
+  const groups = groupChartSeries(series);
+  assert.deepEqual(groups.map(([unit, entries]) => [unit, entries.map(({ id }) => id)]), [['kg', ['a', 'b']], ['Nut', ['c']]]);
+  const aligned = alignSeriesByDate(groups[0][1]);
+  assert.deepEqual(aligned.map(({ items }) => items.map(({ value }) => value)), [[200, undefined], [undefined, 250]]);
+});
 
 test('official badge slugs match common crop names', () => {
   assert.equal(resolveBadgeSlug('Tomato'), 'tomato');

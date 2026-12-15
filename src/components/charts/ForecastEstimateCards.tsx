@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { theme } from '../../theme/theme';
-import { formatPrice } from '../../utils/format';
+import { formatPrice, formatQuotedPrice } from '../../utils/format';
 import { useI18n } from '../../i18n/I18nContext';
 import type { GuideLevels } from './PriceAreaChart';
 
@@ -10,10 +10,11 @@ type Props = {
   /** When true, values came from a model forecast; otherwise last published range. */
   fromForecast: boolean;
   targetLabel?: string;
+  unit?: string | null;
 };
 
 /** Three min / average / max cards under the chart (landscape mockup). */
-export default function ForecastEstimateCards({ guides, fromForecast, targetLabel }: Props) {
+export default function ForecastEstimateCards({ guides, fromForecast, targetLabel, unit }: Props) {
   const { t } = useI18n();
   const title = fromForecast
     ? targetLabel
@@ -35,7 +36,7 @@ export default function ForecastEstimateCards({ guides, fromForecast, targetLabe
           <View key={card.key} style={[styles.card, card.emphasize && styles.cardEmphasize]}>
             <Text style={styles.cardLabel}>{card.label}</Text>
             <Text style={[styles.cardValue, card.emphasize && styles.cardValueEmphasize]}>
-              {formatPrice(card.value)}
+              {unit ? formatQuotedPrice(card.value, unit) : formatPrice(card.value)}
             </Text>
           </View>
         ))}

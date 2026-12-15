@@ -28,7 +28,13 @@ export function ReportBlocks({
   limitations: string[];
   t: (key: string, fallback?: string) => string;
 }) {
-  const evidence = blocks.filter((block) => block.type === 'evidence' || block.type === 'text').slice(0, 3);
+  const evidenceByText = new Map<string, ReportBlock>();
+  for (const block of blocks) {
+    if (block.type !== 'evidence' && block.type !== 'text') continue;
+    const excerpt = clipExcerpt(block.summary ?? block.text ?? '');
+    if (excerpt && !evidenceByText.has(excerpt)) evidenceByText.set(excerpt, block);
+  }
+  const evidence = [...evidenceByText.values()].slice(0, 2);
   const metrics = blocks.filter((block) => block.type === 'metric');
   const tables = blocks.filter((block) => block.type === 'table');
   const images = blocks.filter((block) => block.type === 'image');

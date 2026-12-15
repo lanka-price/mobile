@@ -9,7 +9,7 @@ import {
   ViewStyle,
   StyleProp,
 } from 'react-native';
-import { SafeAreaView, Edge, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, Edge } from 'react-native-safe-area-context';
 import { theme } from '../theme/theme';
 import LanguageSelector from './LanguageSelector';
 import { LeafMark } from './icons/LeafMark';
@@ -37,7 +37,6 @@ export default function Screen({
   showTopBar = true,
 }: ScreenProps) {
   const { t } = useI18n();
-  const insets = useSafeAreaInsets();
 
   return (
     <SafeAreaView style={styles.safe} edges={edges}>
@@ -59,12 +58,6 @@ export default function Screen({
           style={styles.flex}
           contentContainerStyle={[
             styles.content,
-            // Dynamic, device-real bottom clearance -- the tab bar sits
-            // below this scroll area and is not part of this SafeAreaView
-            // (edges excludes 'bottom' by default), so content must clear
-            // both the tab bar's own height and the device's home
-            // indicator/gesture-bar inset, not a guessed constant.
-            { paddingBottom: insets.bottom + theme.spacing.xxl + 56 },
             contentContainerStyle,
           ]}
           showsVerticalScrollIndicator={false}

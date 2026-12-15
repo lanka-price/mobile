@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -6,8 +6,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import EmptyState from '../components/EmptyState';
 import StatBox from '../components/StatBox';
-import PriceAreaChart, { type GuideLevels } from '../components/charts/PriceAreaChart';
-import LandscapeChartModal from '../components/charts/LandscapeChartModal';
+import PriceAreaChart from '../components/charts/PriceAreaChart';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
@@ -19,9 +18,6 @@ import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 import CropBadge from '../components/icons/CropBadge';
-import { getForecastForSeries } from '../forecast/ForecastProvider';
-import { forecastGuideLevels } from '../components/charts/alignSeries';
-import { supabase } from '../utils/supabase';
 import { localizeMarketName } from '../i18n/marketNames';
 
 const WINDOWS = [
@@ -44,9 +40,6 @@ export default function DetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
-  const [landscapeOpen, setLandscapeOpen] = useState(false);
-  const [guides, setGuides] = useState<GuideLevels | null>(null);
-  const [guidesFromForecast, setGuidesFromForecast] = useState(false);
 
   const localizedName = t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName);
 
@@ -56,8 +49,11 @@ export default function DetailScreen() {
     if (match) select(match.id);
   }, [ready, marketId, marketName, markets, select]);
 
+  const requestVersion = useRef(0);
+
   const load = useCallback(
     async (mode: 'load' | 'refresh') => {
+      const version = ++requestVersion.current;
       if (marketId == null) {
         setLoading(false);
         return;
@@ -65,55 +61,35 @@ export default function DetailScreen() {
       if (mode === 'refresh') setRefreshing(true);
       try {
         const rows = await fetchHistory(commodityId, marketId, windowDays);
+        if (version !== requestVersion.current) return;
         setHistory(rows);
         const last = rows[rows.length - 1] ?? null;
         setUnit(last?.unit ?? null);
         const anchor = last?.date ?? new Date().toISOString().slice(0, 10);
-        const [compared] = await fetchSeasonCompare(marketId, [commodityId], anchor);
+        const [compared] = await fetchSeasonCompare(marketId, [commodityId], anchor).catch(() => []);
+        if (version !== requestVersion.current) return;
         setSeason(compared ?? null);
 
-        const marketLabel = markets.find((market) => market.id === marketId)?.name ?? marketName ?? '';
-        const forecast = await getForecastForSeries(supabase as never, {
-          commodityId,
-          marketId,
-          product: commodityName,
-          market: marketLabel,
-        }).catch(() => []);
-        const fromModel = forecastGuideLevels(
-          forecast.map((row) => ({ predictedPrice: row.predictedPrice }))
-        );
-        if (fromModel) {
-          setGuides(fromModel);
-          setGuidesFromForecast(true);
-        } else if (
-          last?.price_low != null &&
-          last?.price_high != null &&
-          last?.price_avg != null &&
-          last.price_low < last.price_high
-        ) {
-          setGuides({ min: last.price_low, avg: last.price_avg, max: last.price_high });
-          setGuidesFromForecast(false);
-        } else {
-          setGuides(null);
-          setGuidesFromForecast(false);
-        }
         setError(false);
       } catch {
-        setError(true);
+        if (version === requestVersion.current) setError(true);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (version === requestVersion.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
-    [commodityId, commodityName, marketId, marketName, markets, windowDays]
+    [commodityId, marketId, windowDays]
   );
 
   useEffect(() => {
-    if (!ready || marketId == null) return;
+    if (!ready) return;
     setHistory([]);
     setSeason(null);
     setLoading(true);
     load('load');
+    return () => { requestVersion.current += 1; };
   }, [ready, marketId, load]);
 
   const stats = useMemo(() => priceStats(history), [history]);
@@ -211,7 +187,20 @@ export default function DetailScreen() {
               <Text style={styles.chartTitle}>{t('priceMovement', 'How the price changed')}</Text>
               <Pressable
                 style={styles.viewLarger}
-                onPress={() => setLandscapeOpen(true)}
+                onPress={() => {
+                  if (marketId == null) return;
+                  navigation.navigate('LandscapeChart', {
+                    commodityId,
+                    commodityName,
+                    marketId,
+                    marketName: selectedMarket?.name,
+                    unit,
+                    items: history.map((row) => ({ value: row.price_avg, date: row.date })),
+                    lastRange: latest?.price_low != null && latest.price_high != null && latest.price_low < latest.price_high
+                      ? { min: latest.price_low, avg: latest.price_avg, max: latest.price_high }
+                      : undefined,
+                  });
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={t('viewLarger')}
               >
@@ -221,6 +210,7 @@ export default function DetailScreen() {
             </View>
             <PriceAreaChart
               items={history.map((row) => ({ value: row.price_avg, date: row.date }))}
+              unit={unit}
             />
           </View>
 
@@ -250,19 +240,6 @@ export default function DetailScreen() {
         </>
       )}
 
-      <LandscapeChartModal
-        visible={landscapeOpen}
-        onClose={() => setLandscapeOpen(false)}
-        commodityId={commodityId}
-        commodityName={commodityName}
-        marketId={marketId}
-        marketName={selectedMarket?.name}
-        unit={unit}
-        language={language}
-        items={history.map((row) => ({ value: row.price_avg, date: row.date }))}
-        guides={guides}
-        guidesFromForecast={guidesFromForecast}
-      />
     </Screen>
   );
 }

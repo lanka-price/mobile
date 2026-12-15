@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { LineChart, lineDataItem } from 'react-native-gifted-charts';
 import { theme } from '../../theme/theme';
-import { formatDateLabel, formatPrice } from '../../utils/format';
+import { displayUnit, formatDateLabel, formatPrice, formatQuotedPrice } from '../../utils/format';
 import { useI18n } from '../../i18n/I18nContext';
 
 export type ChartPoint = { value?: number; date?: string };
@@ -12,6 +12,7 @@ export type ChartSeries = {
   label: string;
   color: string;
   items: ChartPoint[];
+  unit?: string | null;
   dashed?: boolean;
 };
 
@@ -33,6 +34,7 @@ interface PriceAreaChartProps {
   height?: number;
   color?: string;
   compact?: boolean;
+  unit?: string | null;
 }
 
 const SERIES_COLORS = [
@@ -84,6 +86,7 @@ export default function PriceAreaChart({
   height = 220,
   color = theme.colors.forest,
   compact = false,
+  unit,
 }: PriceAreaChartProps) {
   const [width, setWidth] = useState(0);
   const { t } = useI18n();
@@ -107,6 +110,7 @@ export default function PriceAreaChart({
   const showDots = primaryValues.length <= 40 && !compareMode && !guides;
   const axisWidth = 44;
   const plotWidth = Math.max(120, width - axisWidth);
+  const formatValue = (value: number) => unit ? formatQuotedPrice(value, unit) : formatPrice(value);
 
   const dataSet = compareMode
     ? activeSeries.map((entry) => ({
@@ -114,7 +118,9 @@ export default function PriceAreaChart({
         color: entry.color,
         thickness: 2.5,
         strokeDashArray: entry.dashed ? [8, 5] : undefined,
-        hideDataPoints: true,
+        hideDataPoints: entry.items.filter((point) => point.value != null).length > 1,
+        dataPointsColor: entry.color,
+        dataPointsRadius: 4,
         curved: false,
       }))
     : undefined;
@@ -133,6 +139,7 @@ export default function PriceAreaChart({
       onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}
     >
       {compact ? null : <Text style={styles.caption}>{t('chartHistoryCaption')}</Text>}
+      {unit ? <Text style={styles.guidesCaption}>Rs/{displayUnit(unit)}</Text> : null}
 
       {compareMode ? (
         <View style={styles.legend}>
@@ -159,6 +166,8 @@ export default function PriceAreaChart({
             yAxisLabelWidth={axisWidth}
             height={height}
             adjustToWidth
+            interpolateMissingValues={false}
+            extrapolateMissingValues={false}
             rulesType="solid"
             rulesColor={theme.colors.border}
             yAxisColor={theme.colors.border}
@@ -187,6 +196,7 @@ export default function PriceAreaChart({
             areaChart={!guides}
             curved={false}
             adjustToWidth
+            extrapolateMissingValues={false}
             color={color}
             color2={theme.colors.badgeGreen}
             color3={theme.colors.sonicSilver}
@@ -238,7 +248,7 @@ export default function PriceAreaChart({
                 return (
                   <View style={styles.pointer}>
                     <Text style={styles.pointerDate}>{point.date ? formatDateLabel(point.date) : ''}</Text>
-                    <Text style={styles.pointerValue}>{formatPrice(point.value)}</Text>
+                    <Text style={styles.pointerValue}>{formatValue(point.value)}</Text>
                   </View>
                 );
               },
@@ -246,7 +256,7 @@ export default function PriceAreaChart({
           />
         )
       ) : null}
-      <Text style={styles.hint}>{t('chartTap')}</Text>
+      {!compareMode ? <Text style={styles.hint}>{t('chartTap')}</Text> : null}
       {guides && !compareMode ? <Text style={styles.guideNote}>{t('forecastGuidesNote')}</Text> : null}
     </View>
   );

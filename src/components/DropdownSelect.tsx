@@ -31,6 +31,7 @@ type Props = {
   searchPlaceholder?: string;
   searchable?: boolean;
   compact?: boolean;
+  landscape?: boolean;
   onChange: (value: string) => void;
   accessibilityLabel?: string;
 };
@@ -45,6 +46,7 @@ export default function DropdownSelect({
   searchPlaceholder,
   searchable = false,
   compact = false,
+  landscape = false,
   onChange,
   accessibilityLabel,
 }: Props) {
@@ -82,7 +84,13 @@ export default function DropdownSelect({
         <Ionicons name="chevron-down" size={compact ? 16 : 18} color={theme.colors.forest} />
       </Pressable>
 
-      <Modal visible={open} animationType="slide" transparent onRequestClose={() => setOpen(false)}>
+      <Modal
+        visible={open}
+        animationType="slide"
+        transparent
+        supportedOrientations={landscape ? ['landscape-left', 'landscape-right'] : ['portrait']}
+        onRequestClose={() => setOpen(false)}
+      >
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
         <View style={[styles.sheet, { paddingBottom: insets.bottom + theme.spacing.md }]}>
           <View style={styles.sheetHeader}>

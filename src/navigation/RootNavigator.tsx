@@ -11,6 +11,8 @@ import PricesScreen from '../screens/PricesScreen';
 import SeasonScreen from '../screens/SeasonScreen';
 import NewsScreen from '../screens/NewsScreen';
 import DetailScreen from '../screens/DetailScreen';
+import LandscapeChartScreen from '../components/charts/LandscapeChartScreen';
+import CompareChartScreen from '../components/charts/CompareChartScreen';
 import AskAboutPriceScreen from '../screens/AskAboutPriceScreen';
 import { useI18n } from '../i18n/I18nContext';
 import LanguageSelector from '../components/LanguageSelector';
@@ -66,15 +68,18 @@ function AskAboutPriceHeaderTitle() {
 }
 
 function StackNavigation() {
+  const { t } = useI18n();
   return (
-    <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Navigator screenOptions={{ headerShown: false, orientation: 'portrait' }}>
       <Stack.Screen name="MainTabs" component={MainTabs} />
+      <Stack.Screen name="LandscapeChart" component={LandscapeChartScreen} options={{ orientation: 'landscape' }} />
+      <Stack.Screen name="CompareChart" component={CompareChartScreen} options={{ orientation: 'landscape' }} />
       <Stack.Screen
         name="Detail"
         component={DetailScreen}
         options={({ route }) => ({
           headerShown: true,
-          title: route.params.commodityName,
+          title: t(`crop_${route.params.commodityName.replace(/\s+/g, '')}`, route.params.commodityName),
           headerStyle: styles.header,
           headerTintColor: theme.colors.eerieBlack,
           headerTitleStyle: styles.headerTitle,

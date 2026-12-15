@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,10 +12,9 @@ import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
 import { readCache, writeCache } from '../data/cache';
-import { fetchBoard, quoteChange, type Quote } from '../data/prices';
+import { boardCacheKey, fetchBoard, quoteChange, type Quote } from '../data/prices';
 import { formatCategory, formatFullDate, isStalePrice } from '../utils/format';
 import StaleBanner from '../components/StaleBanner';
-import UniversalCompareModal from '../components/charts/UniversalCompareModal';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -40,19 +39,22 @@ export default function PricesScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
-  const [compareOpen, setCompareOpen] = useState(false);
+
+  const requestVersion = useRef(0);
 
   const load = useCallback(
     async (mode: 'load' | 'refresh') => {
+      const version = ++requestVersion.current;
       if (marketId == null) {
         setLoading(false);
         return;
       }
       if (mode === 'refresh') setRefreshing(true);
-      const cacheKey = `board:${marketId}`;
+      const cacheKey = boardCacheKey(marketId);
       try {
         if (mode === 'load') {
           const cached = await readCache<{ date: string | null; quotes: Quote[] }>(cacheKey);
+          if (version !== requestVersion.current) return;
           if (cached) {
             setQuotes(cached.quotes);
             setRecordedDate(cached.date);
@@ -60,15 +62,18 @@ export default function PricesScreen() {
           }
         }
         const fresh = await fetchBoard(marketId);
+        if (version !== requestVersion.current) return;
         setQuotes(fresh.quotes);
         setRecordedDate(fresh.date);
         setError(false);
         await writeCache(cacheKey, fresh);
       } catch {
-        setError(true);
+        if (version === requestVersion.current) setError(true);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (version === requestVersion.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [marketId]
@@ -80,6 +85,7 @@ export default function PricesScreen() {
     setRecordedDate(null);
     setLoading(true);
     load('load');
+    return () => { requestVersion.current += 1; };
   }, [ready, load]);
 
   const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
@@ -140,7 +146,7 @@ export default function PricesScreen() {
             <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
             <Text style={styles.subheading}>
               {recordedDate
-                ? `${formatFullDate(recordedDate, language)} · ${t('wholesaleShort', 'Wholesale')} · ${t('perKg', 'per kg')}`
+                ? `${formatFullDate(recordedDate, language)} · ${t('wholesaleShort', 'Wholesale')}`
                 : t('officialNote')}
             </Text>
             {recordedDate && isStalePrice(recordedDate) ? <StaleBanner date={recordedDate} /> : null}
@@ -186,7 +192,7 @@ export default function PricesScreen() {
               </View>
               <Pressable
                 style={styles.compareButton}
-                onPress={() => setCompareOpen(true)}
+                onPress={() => navigation.navigate('CompareChart', { marketId, marketName: selectedMarket?.name, quotes })}
                 accessibilityRole="button"
                 accessibilityLabel={t('comparePrices')}
               >
@@ -222,7 +228,7 @@ export default function PricesScreen() {
             <PriceRow
               name={item.quote.commodity.name}
               priceAvg={item.quote.price.price_avg}
-              unit={item.quote.commodity.unit}
+              unit={item.quote.price.unit ?? item.quote.commodity.unit}
               marketName={selectedMarket?.name}
               trend={quoteChange(item.quote)}
               onPress={() =>
@@ -235,15 +241,6 @@ export default function PricesScreen() {
             />
           )
         }
-      />
-      <UniversalCompareModal
-        visible={compareOpen}
-        onClose={() => setCompareOpen(false)}
-        mode="crops"
-        marketId={marketId}
-        marketName={selectedMarket?.name}
-        quotes={quotes}
-        language={language}
       />
     </Screen>
   );

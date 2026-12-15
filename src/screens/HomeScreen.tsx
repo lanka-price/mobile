@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, type CompositeNavigationProp } from '@react-navigation/native';
@@ -14,6 +14,7 @@ import { theme } from '../theme/theme';
 import { useMarket } from '../data/MarketContext';
 import { readCache, writeCache } from '../data/cache';
 import {
+  boardCacheKey,
   fetchBoard,
   fetchHistory,
   orderFarmerQuotes,
@@ -46,31 +47,38 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
 
+  const requestVersion = useRef(0);
+
   const loadBoard = useCallback(
     async (mode: 'load' | 'refresh') => {
+      const version = ++requestVersion.current;
       if (marketId == null) {
         setLoading(false);
         return;
       }
       if (mode === 'refresh') setRefreshing(true);
-      const cacheKey = `board:${marketId}`;
+      const cacheKey = boardCacheKey(marketId);
       try {
         if (mode === 'load') {
           const cached = await readCache<Board>(cacheKey);
+          if (version !== requestVersion.current) return;
           if (cached) {
             setBoard(cached);
             setLoading(false);
           }
         }
         const fresh = await fetchBoard(marketId);
+        if (version !== requestVersion.current) return;
         setBoard(fresh);
         setError(false);
         await writeCache(cacheKey, fresh);
       } catch {
-        setError(true);
+        if (version === requestVersion.current) setError(true);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (version === requestVersion.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [marketId]
@@ -82,6 +90,7 @@ export default function HomeScreen() {
     setHistory([]);
     setLoading(true);
     loadBoard('load');
+    return () => { requestVersion.current += 1; };
   }, [ready, loadBoard]);
 
   const quotes = useMemo(() => orderFarmerQuotes(board?.quotes ?? []), [board]);
@@ -102,7 +111,8 @@ export default function HomeScreen() {
     }
     let cancelled = false;
     const commodityId = featured.commodity.id;
-    const cacheKey = `history:${marketId}:${commodityId}:30`;
+    const cacheKey = `wholesale-history:${marketId}:${commodityId}:30`;
+    setHistory([]);
     (async () => {
       const cached = await readCache<Price[]>(cacheKey);
       if (!cancelled && cached) setHistory(cached);
@@ -144,7 +154,7 @@ export default function HomeScreen() {
       marketId: marketId ?? undefined,
       marketName: selectedMarket?.name,
       price: quote?.price.price_avg,
-      unit: quote?.commodity.unit ?? undefined,
+      unit: quote?.price.unit ?? quote?.commodity.unit ?? undefined,
       observedDate: quote?.price.date,
     });
   };
@@ -204,7 +214,7 @@ export default function HomeScreen() {
               </Text>
               <Text style={styles.chartSubtitle}>{t('window30')}</Text>
               {history.length > 0 ? (
-                <PriceAreaChart items={history.map((row) => ({ value: row.price_avg, date: row.date }))} />
+                <PriceAreaChart items={history.map((row) => ({ value: row.price_avg, date: row.date }))} unit={history[history.length - 1]?.unit} />
               ) : (
                 <Text style={styles.chartEmpty}>{t('noHistory')}</Text>
               )}

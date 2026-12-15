@@ -54,7 +54,7 @@ export default function AskAboutPriceScreen() {
       setTurns((current) => [...current, { id, question: trimmed, steps: [], pending: true }]);
       const runId = `run_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       const watch = watchAgentTasks(runId, (steps) => {
-        setTurns((current) => current.map((turn) => (turn.id === id && turn.pending ? { ...turn, steps } : turn)));
+        setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, steps } : turn)));
       });
       await watch.ready;
       const payload = buildAskPayload({
@@ -107,7 +107,6 @@ export default function AskAboutPriceScreen() {
                   ...turn,
                   pending: false,
                   error: message,
-                  steps: turn.steps.map((step) => (step.status === 'running' ? { ...step, status: 'failed' as const } : step)),
                 }
               : turn
           )
@@ -122,9 +121,6 @@ export default function AskAboutPriceScreen() {
                 ...turn,
                 pending: false,
                 result: result.data,
-                steps: turn.steps.map((step) =>
-                  step.status === 'running' || step.status === 'pending' ? { ...step, status: 'complete' as const } : step
-                ),
               }
             : turn
         )
@@ -189,7 +185,7 @@ export default function AskAboutPriceScreen() {
                 <Text style={styles.question} numberOfLines={latest ? undefined : 2}>
                   {turn.question}
                 </Text>
-                {turn.pending ? <AgentProgress steps={turn.steps} t={t} /> : null}
+                {turn.pending ? <AgentProgress steps={turn.steps} active t={t} /> : null}
                 {turn.error ? (
                   <View style={styles.errorCard}>
                     <Text style={styles.errorText}>{turn.error}</Text>
@@ -207,6 +203,7 @@ export default function AskAboutPriceScreen() {
                     </Text>
                   )
                 ) : null}
+                {!turn.pending && latest ? <AgentProgress steps={turn.steps} active={false} t={t} /> : null}
               </View>
             );
           })}

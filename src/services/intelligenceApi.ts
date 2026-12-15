@@ -176,9 +176,7 @@ export async function query(input: AskQuestionInput): Promise<IntelligenceApiRes
     language: input.language,
     sessionId: input.sessionId,
     runId: input.runId,
-    // The backend's QueryBodySchema does not yet accept a `context` field — this is sent
-    // pre-emptively so the backend can adopt it without a client change; until then it is ignored
-    // server-side rather than rejected, since /api/ai/query does not use .strict().
+    // The API resolves these card IDs against the commodity and market catalog.
     context: input.context,
   });
 }
