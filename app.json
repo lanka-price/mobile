@@ -66,6 +66,7 @@
           "defaultChannel": "default"
         }
       ],
+      "./plugins/withFirebaseMessagingColorFix.js",
       [
         "expo-build-properties",
         {
