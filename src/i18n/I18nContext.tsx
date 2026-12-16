@@ -4,6 +4,11 @@ import { TRANSLATIONS, Language } from './translations';
 
 const LANGUAGE_STORAGE_KEY = '@lankaprice_app_language_v1';
 
+function deviceLanguage(): Language {
+  const language = Intl.DateTimeFormat().resolvedOptions().locale.split('-')[0];
+  return language === 'si' || language === 'ta' ? language : 'en';
+}
+
 interface I18nContextType {
   language: Language;
   setLanguage: (lang: Language) => Promise<void>;
@@ -17,7 +22,7 @@ const I18nContext = createContext<I18nContextType>({
 });
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [language, setLanguageState] = useState<Language>('en');
+  const [language, setLanguageState] = useState<Language>(deviceLanguage);
 
   useEffect(() => {
     (async () => {

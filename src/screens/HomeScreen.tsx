@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, type CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -148,30 +150,38 @@ export default function HomeScreen() {
     });
   };
 
-  const openAsk = (quote: Quote | null) => {
-    navigation.navigate('AskAboutPrice', {
-      commodityId: quote?.commodity.id,
-      commodityName: quote?.commodity.name,
-      marketId: marketId ?? undefined,
-      marketName: selectedMarket?.name,
-      price: quote?.price.price_avg,
-      unit: quote?.price.unit ?? quote?.commodity.unit ?? undefined,
-      observedDate: quote?.price.date,
-    });
-  };
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
-      <Text style={styles.heading}>{t('todaysHighlights')}</Text>
-      <Text style={styles.subheading}>
-        {recordedDate
-          ? t('recordedOn').replace('{date}', formatFullDate(recordedDate, language))
-          : t('officialNote')}
-      </Text>
-
-      {stale && recordedDate ? <StaleBanner date={recordedDate} /> : null}
-
+      <View style={styles.hero}>
+        <Image source={require('../../assets/market-highlands.webp')} style={styles.heroImage} contentFit="cover" contentPosition="right" accessible={false} />
+        <LinearGradient colors={[theme.colors.forest, theme.colors.forestShade, theme.colors.forestFade]} locations={[0, 0.65, 1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+        <Text accessibilityRole="header" style={styles.heading}>{t('homeWholesale')}</Text>
+        <Text style={styles.subheading}>
+          {recordedDate
+            ? t('recordedOn').replace('{date}', formatFullDate(recordedDate, language))
+            : t('officialNote')}
+        </Text>
+      </View>
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
+      {stale && recordedDate ? <StaleBanner date={recordedDate} compact /> : null}
+
+      <Pressable
+        style={({ pressed }) => [styles.askCard, pressed && styles.pressed]}
+        onPress={() => navigation.navigate('AskAboutPrice', { mode: 'crop' })}
+        accessibilityRole="button"
+        accessibilityLabel={t('homeCropHelp')}
+        accessibilityHint={t('homeCropHelpDetail')}
+      >
+        <View style={styles.askIcon}>
+          <Ionicons name="leaf-outline" size={23} color={theme.colors.forest} />
+        </View>
+        <View style={styles.askCopy}>
+          <Text style={styles.askTitle}>{t('homeCropHelp')}</Text>
+          <Text style={styles.askBody}>{t('homeCropHelpDetail')}</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={19} color={theme.colors.forest} />
+      </Pressable>
 
       <EngagementBannerSlot enablePush />
 
@@ -190,25 +200,20 @@ export default function HomeScreen() {
       ) : (
         <FadeIn>
           {error ? <Text style={styles.inlineError}>{t('loadFailed')}</Text> : null}
+          <SectionHeader title={t('todaysHighlights')} actionLabel={t('viewAllPrices')} onActionPress={() => navigation.navigate('Prices')} />
           <Text style={styles.note}>{t('sinceLastMarket')}</Text>
-          {quotes.map((quote) => (
+          {quotes.slice(0, 5).map((quote) => (
             <PriceRow
               key={quote.commodity.id}
               name={quote.commodity.name}
               priceAvg={quote.price.price_avg}
-              unit={quote.commodity.unit}
-              marketName={selectedMarket?.name}
-              showMarket
+              unit={quote.price.unit ?? quote.commodity.unit}
               trend={quoteChange(quote)}
               onPress={() => openDetail(quote)}
             />
           ))}
 
-          <SectionHeader
-            title={t('priceHistory')}
-            actionLabel={t('viewAllPrices')}
-            onActionPress={() => navigation.navigate('Prices')}
-          />
+          <SectionHeader title={t('priceHistory')} />
 
           {featured ? (
             <View style={styles.chartCard}>
@@ -222,12 +227,14 @@ export default function HomeScreen() {
                 <Text style={styles.chartEmpty}>{t('noHistory')}</Text>
               )}
               <View style={styles.pills}>
-                {quotes.map((quote) => {
+                {quotes.slice(0, 5).map((quote) => {
                   const active = quote.commodity.id === featured.commodity.id;
                   return (
                     <Pressable
                       key={quote.commodity.id}
                       onPress={() => setFeaturedId(quote.commodity.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
                       style={[styles.chip, active && styles.chipActive]}
                     >
                       <Text style={[styles.chipText, active && styles.chipTextActive]}>
@@ -240,21 +247,6 @@ export default function HomeScreen() {
             </View>
           ) : null}
 
-          <Pressable style={styles.askCard} onPress={() => openAsk(featured)} accessibilityRole="button">
-            <Text style={styles.askTitle}>{t('homeAskTitle')}</Text>
-            <Text style={styles.askBody}>{t('homeAskBody')}</Text>
-            <View style={styles.askButton}>
-              <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.white} />
-              <Text style={styles.askButtonText}>
-                {featured
-                  ? t('askAboutCrop').replace(
-                      '{crop}',
-                      t(`crop_${featured.commodity.name.replace(/\s+/g, '')}`, featured.commodity.name)
-                    )
-                  : t('askTitleGeneral')}
-              </Text>
-            </View>
-          </Pressable>
         </FadeIn>
       )}
     </Screen>
@@ -262,65 +254,36 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  hero: {
+    backgroundColor: theme.colors.forest,
+    borderRadius: theme.radii.lg,
+    overflow: 'hidden',
+    minHeight: 133,
+    justifyContent: 'center',
+    padding: theme.spacing.xl,
+    marginBottom: theme.spacing.lg,
+  },
+  heroImage: StyleSheet.absoluteFill,
   heading: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xl,
-    color: theme.colors.eerieBlack,
-    marginTop: theme.spacing.xs,
+    lineHeight: 37,
+    color: theme.colors.paper,
+    maxWidth: '86%',
   },
   subheading: {
     fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
+    fontSize: theme.fontSize.xs,
+    lineHeight: 23,
+    color: theme.colors.white,
     marginTop: theme.spacing.xs,
-    marginBottom: theme.spacing.md,
-    lineHeight: 24,
-  },
-  staleBanner: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    alignItems: 'flex-start',
-        backgroundColor: theme.colors.cultured,
-    borderRadius: theme.radii.md,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.md,
-  },
-  staleText: {
-    flex: 1,
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.eerieBlack,
-    lineHeight: 24,
+    maxWidth: '84%',
   },
   pills: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
-    marginBottom: theme.spacing.md,
-  },
-  pill: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  pillActive: {
-    backgroundColor: theme.colors.eerieBlack,
-    borderColor: theme.colors.eerieBlack,
-  },
-  pillText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.davysGray,
-  },
-  pillTextActive: {
-    fontFamily: theme.fontFamily.bold,
-    color: theme.colors.white,
+    paddingTop: theme.spacing.md,
   },
   note: {
     fontFamily: theme.fontFamily.medium,
@@ -381,37 +344,36 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.bold,
   },
   askCard: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: theme.spacing.md,
     backgroundColor: theme.colors.cultured,
     borderRadius: theme.radii.lg,
     padding: theme.spacing.lg,
+    minHeight: 72,
     marginBottom: theme.spacing.lg,
   },
+  pressed: { opacity: 0.76 },
+  askIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.md,
+  },
+  askCopy: { flex: 1 },
   askTitle: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.lg,
-    color: theme.colors.eerieBlack,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 25,
+    color: theme.colors.forest,
   },
   askBody: {
     fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.sm,
+    fontSize: theme.fontSize.xs,
+    lineHeight: 23,
     color: theme.colors.onyx,
-    lineHeight: 24,
     marginTop: theme.spacing.xs,
-    marginBottom: theme.spacing.md,
-  },
-  askButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.sm,
-    backgroundColor: theme.colors.salmonPink,
-    borderRadius: theme.radii.md,
-    minHeight: 52,
-    paddingHorizontal: theme.spacing.md,
-  },
-  askButtonText: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.white,
   },
 });

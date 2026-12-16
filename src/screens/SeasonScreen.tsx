@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
+import ScreenIntro from '../components/ScreenIntro';
 import EmptyState from '../components/EmptyState';
 import { FadeIn, PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
@@ -14,6 +15,7 @@ import type { Commodity } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 import CropBadge from '../components/icons/CropBadge';
+import { localizeMarketName } from '../i18n/marketNames';
 
 type Card = SeasonCompare & { name: string; unit: string | null };
 
@@ -26,9 +28,11 @@ export default function SeasonScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const version = useRef(0);
 
   const load = useCallback(
     async (mode: 'load' | 'refresh') => {
+      const request = ++version.current;
       if (marketId == null) {
         setLoading(false);
         return;
@@ -44,21 +48,25 @@ export default function SeasonScreen() {
           chosen.map((item) => item.id),
           board.date
         ) : [];
+        if (request !== version.current) return;
         const byId = new Map(compared.map((item) => [item.commodityId, item]));
+        const observedUnits = new Map(board.quotes.map((item) => [item.commodity.id, item.price.unit]));
         setCards(
           chosen
             .map((item) => {
               const row = byId.get(item.id);
-              return row ? { ...row, name: item.name, unit: item.unit } : null;
+              return row ? { ...row, name: item.name, unit: observedUnits.get(item.id) ?? item.unit } : null;
             })
             .filter((item): item is Card => item != null && item.recentCount > 0)
         );
         setError(false);
       } catch {
-        setError(true);
+        if (request === version.current) setError(true);
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (request === version.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [marketId]
@@ -66,16 +74,17 @@ export default function SeasonScreen() {
 
   useEffect(() => {
     if (!ready) return;
+    setCards([]);
     setLoading(true);
     load('load');
+    return () => { version.current += 1; };
   }, [ready, load]);
 
   const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => load('refresh')}>
-      <Text style={styles.heading}>{t('seasonTitle')}</Text>
-      <Text style={styles.subheading}>{t('seasonSubtitle')}</Text>
+      <ScreenIntro icon="calendar-outline" title={t('seasonTitle')} description={t('seasonSubtitle')} />
 
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
@@ -101,6 +110,7 @@ export default function SeasonScreen() {
               <Pressable
                 key={card.commodityId}
                 style={styles.card}
+                accessibilityRole="button"
                 onPress={() =>
                   navigation.navigate('Detail', {
                     commodityId: card.commodityId,
@@ -111,16 +121,20 @@ export default function SeasonScreen() {
               >
                 <View style={styles.cardHeader}>
                   <CropBadge name={card.name} size={48} />
-                  <Text style={styles.cardTitle} numberOfLines={1}>
+                  <Text style={styles.cardTitle}>
                     {localName}
                   </Text>
                 </View>
-                <Text style={styles.cardLine}>
-                  {t('thisPeriod')}: {formatQuotedPrice(card.recentAvg, card.unit)}
-                </Text>
-                <Text style={styles.cardLine}>
-                  {t('lastYear')}: {card.lastYearCount > 0 ? formatQuotedPrice(card.lastYearAvg, card.unit) : t('noLastYear')}
-                </Text>
+                <View style={styles.periods}>
+                  <View style={styles.period}>
+                    <Text style={styles.meta}>{t('thisPeriod')}</Text>
+                    <Text style={styles.cardLine}>{formatQuotedPrice(card.recentAvg, card.unit)}</Text>
+                  </View>
+                  <View style={styles.period}>
+                    <Text style={styles.meta}>{t('lastYear')}</Text>
+                    <Text style={styles.cardLine}>{card.lastYearCount > 0 ? formatQuotedPrice(card.lastYearAvg, card.unit) : t('noLastYear')}</Text>
+                  </View>
+                </View>
                 {diff != null ? (
                   <Text style={[styles.diff, diff < 0 && styles.diffDown]}>
                     {t('difference')}: {formatQuotedPrice(Math.abs(diff), card.unit)}{' '}
@@ -129,7 +143,7 @@ export default function SeasonScreen() {
                 ) : null}
                 <Text style={styles.meta}>
                   {t('recordedDays')}: {card.recentCount}
-                  {selectedMarket ? ` · ${selectedMarket.name}` : ''}
+                  {selectedMarket ? ` · ${localizeMarketName(selectedMarket.name, t)}` : ''}
                 </Text>
               </Pressable>
             );
@@ -141,43 +155,8 @@ export default function SeasonScreen() {
 }
 
 const styles = StyleSheet.create({
-  subheading: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
-    lineHeight: 24,
-    marginTop: theme.spacing.xs,
-    marginBottom: theme.spacing.md,
-  },
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-  },
-  pill: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  pillActive: {
-    backgroundColor: theme.colors.salmonPink,
-    borderColor: theme.colors.salmonPink,
-  },
-  pillText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.davysGray,
-  },
-  pillTextActive: {
-    fontFamily: theme.fontFamily.bold,
-    color: theme.colors.paper,
-  },
+  periods: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginVertical: theme.spacing.sm },
+  period: { flexGrow: 1, flexBasis: '45%', backgroundColor: theme.colors.cultured, borderRadius: theme.radii.sm, padding: theme.spacing.sm },
   card: {
     backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
@@ -197,12 +176,6 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.lg,
     color: theme.colors.forest,
-  },
-  heading: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    color: theme.colors.forest,
-    marginTop: theme.spacing.xs,
   },
   cardLine: {
     fontFamily: theme.fontFamily.medium,

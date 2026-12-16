@@ -18,15 +18,23 @@ import type { Forecast, ForecastFreshnessState } from './types';
 type SupabaseLike = Parameters<typeof fetchOptionEForecastFromSupabase>[0];
 
 function mapOptionERow(row: ForecastPredictionRow, product: string, market: string): Forecast {
-  const freshness: ForecastFreshnessState = computeMobileFreshness(row.forecast_date, row.source_id) as ForecastFreshnessState;
+  const freshness: ForecastFreshnessState = computeMobileFreshness(row.forecast_date, row.source_id);
+  const price = Number.isFinite(row.predicted_price_avg) ? row.predicted_price_avg : null;
+  const low = row.predicted_low_avg;
+  const high = row.predicted_high_avg;
+  const hasBounds = price != null && low != null && high != null && Number.isFinite(low) &&
+    Number.isFinite(high) && low >= 0 && low <= price && high >= price;
   return {
     forecastId: row.forecast_id,
     seriesId: row.series_id,
     product,
     market,
     forecastDate: row.forecast_date,
+    targetDate: row.target_date,
     horizonDays: row.horizon_day,
-    predictedPrice: row.predicted_price_avg,
+    predictedPrice: price,
+    predictedLow: hasBounds ? low : null,
+    predictedHigh: hasBounds ? high : null,
     strategy: row.strategy,
     modelVersion: row.model_version,
     validationStatus: row.validation_status,
@@ -50,8 +58,11 @@ function mapLegacyRow(row: Prediction, product: string, market: string): Forecas
     product,
     market,
     forecastDate: row.model_date,
+    targetDate: null,
     horizonDays: row.horizon_day,
     predictedPrice: row.price_avg,
+    predictedLow: row.price_low,
+    predictedHigh: row.price_high,
     strategy: null, // legacy GRU/ONNX is not part of the certified Option E strategy set
     modelVersion: null,
     validationStatus: null,
@@ -73,7 +84,7 @@ export async function getForecastForSeries(
   supabase: SupabaseLike,
   args: { commodityId: number; marketId: number; product: string; market: string }
 ): Promise<Forecast[]> {
-  if (FORECAST_SOURCE === 'option_e_supabase') {
+  if (FORECAST_SOURCE !== 'legacy_supabase') {
     const rows = await fetchOptionEForecastFromSupabase(supabase, {
       commodityId: args.commodityId,
       marketId: args.marketId,
@@ -92,7 +103,8 @@ export async function getForecastForSeries(
     .order('model_date', { ascending: false })
     .limit(60);
 
-  if (error || !data?.length) return [];
+  if (error) throw error;
+  if (!data?.length) return [];
   const rows = data as Prediction[];
   const latest = rows[0].model_date;
   return mapLegacyPredictions(
@@ -105,6 +117,15 @@ export async function getForecastForSeries(
 /** Normalizes an already-fetched batch of legacy `prediction` rows (ForecastScreen's existing query shape). */
 export function mapLegacyPredictions(rows: Prediction[], product: string, market: string): Forecast[] {
   return rows.map((r) => mapLegacyRow(r, product, market));
+}
+
+export function upcomingForecasts(rows: Forecast[], observedDate?: string, now = new Date()): Forecast[] {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(now);
+  return rows.filter((row) => row.status === 'ACTIVE' && row.targetDate != null &&
+    row.targetDate >= today && (!observedDate || row.targetDate > observedDate) &&
+    row.predictedPrice != null && Number.isFinite(row.predictedPrice) && row.predictedPrice > 0);
 }
 
 export { mapOptionERow };

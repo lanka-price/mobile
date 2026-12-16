@@ -1,5 +1,6 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
@@ -33,9 +34,12 @@ type Turn = {
 
 export default function AskAboutPriceScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'AskAboutPrice'>>();
-  const { commodityId, commodityName, marketId, marketName, price, unit, observedDate } = route.params;
+  const { commodityId, commodityName, marketId, marketName, price, unit, observedDate, mode } = route.params;
   const { t, language } = useI18n();
   const hasPrice = commodityId != null && price != null;
+  const cropHelp = mode === 'crop';
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const pending = useRef(false);
 
   const [question, setQuestion] = useState('');
   const [sessionId, setSessionId] = useState<string | undefined>();
@@ -43,12 +47,13 @@ export default function AskAboutPriceScreen() {
 
   const suggestions = hasPrice
     ? [t('askWhyHigh'), t('askUnusual'), t('askVsLastYear')]
-    : [t('askSuggestMarket'), t('askSuggestSeason'), t('askSuggestCrop')];
+    : cropHelp ? [t('askCropExample')] : [t('askSuggestMarket'), t('askSuggestSeason'), t('askCropExample')];
 
   const ask = useCallback(
     async (text: string) => {
       const trimmed = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
-      if (!trimmed || turns.some((turn) => turn.pending)) return;
+      if (!trimmed || pending.current) return;
+      pending.current = true;
       const id = `turn_${Date.now().toString(36)}`;
       setQuestion('');
       setTurns((current) => [...current, { id, question: trimmed, steps: [], pending: true }]);
@@ -83,6 +88,7 @@ export default function AskAboutPriceScreen() {
             }
           | undefined,
       });
+      pending.current = false;
       setTimeout(() => watch.stop(), 800);
 
       if (!result.ok) {
@@ -126,7 +132,7 @@ export default function AskAboutPriceScreen() {
         )
       );
     },
-    [commodityId, marketId, observedDate, unit, language, sessionId, t, turns]
+    [commodityId, marketId, observedDate, unit, language, sessionId, t]
   );
 
   const busy = turns.some((turn) => turn.pending);
@@ -141,43 +147,43 @@ export default function AskAboutPriceScreen() {
   return (
     <Screen edges={['bottom', 'left', 'right']} showTopBar={false} scroll={false} contentContainerStyle={styles.screen}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.contextCard}>
-          <Text style={styles.contextTitle}>{commodityName ?? t('askTitleGeneral')}</Text>
-          {contextLine ? <Text style={styles.contextSubtitle}>{contextLine}</Text> : null}
-        </View>
-
-        <View style={styles.inputRow}>
-          <TextInput
-            style={styles.input}
-            value={question}
-            onChangeText={setQuestion}
-            placeholder={commodityName ? t('askPlaceholder') : t('askGeneralPlaceholder')}
-            placeholderTextColor={theme.colors.spanishGray}
-            multiline
-            accessibilityLabel={t('askPlaceholder')}
-          />
-          <Pressable
-            style={[styles.sendButton, (!question.trim() || busy) && styles.sendButtonDisabled]}
-            disabled={!question.trim() || busy}
-            onPress={() => ask(question)}
-            accessibilityRole="button"
-            accessibilityLabel={t('askSend')}
-          >
-            <Text style={styles.sendButtonText}>{t('askSend')}</Text>
-          </Pressable>
-        </View>
-
-        {turns.length === 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.suggestionScroll} contentContainerStyle={styles.suggestionsRow}>
-            {suggestions.map((item) => (
-              <Pressable key={item} style={styles.suggestionChip} onPress={() => ask(item)} accessibilityRole="button">
-                <Text style={styles.suggestionText}>{item}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+        {hasPrice ? (
+          <View style={styles.contextCard}>
+            <Text style={styles.contextTitle}>{t(`crop_${commodityName?.replace(/\s+/g, '')}`, commodityName)}</Text>
+            {contextLine ? <Text style={styles.contextSubtitle}>{contextLine}</Text> : null}
+          </View>
         ) : null}
 
         <ScrollView style={styles.flex} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.thread}>
+          {turns.length === 0 ? (
+            <View style={styles.suggestions}>
+              {!hasPrice ? (
+                <View style={styles.intro}>
+                  <View style={styles.introIcon}>
+                    <Ionicons name="leaf-outline" size={26} color={theme.colors.forest} />
+                  </View>
+                  <Text accessibilityRole="header" style={styles.introTitle}>{t(cropHelp ? 'askCropHelpTitle' : 'askTitleGeneral')}</Text>
+                  {cropHelp ? <Text style={styles.contextSubtitle}>{t('askCropHelpInstructions')}</Text> : null}
+                </View>
+              ) : null}
+              <Text style={styles.suggestionHeading}>{t('askExamples')}</Text>
+              {suggestions.map((item) => (
+                <Pressable
+                  key={item}
+                  style={styles.suggestionChip}
+                  onPress={() => {
+                    setQuestion(item);
+                    inputRef.current?.focus();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="chatbubble-outline" size={19} color={theme.colors.leafGreen} />
+                  <Text style={styles.suggestionText}>{item}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.colors.leafGreen} />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           {turns.map((turn, index) => {
             const latest = index === turns.length - 1;
             return (
@@ -208,6 +214,29 @@ export default function AskAboutPriceScreen() {
             );
           })}
         </ScrollView>
+
+        <View style={styles.inputRow}>
+          <TextInput
+            ref={inputRef}
+            style={styles.input}
+            value={question}
+            onChangeText={setQuestion}
+            placeholder={commodityName ? t('askPlaceholder') : t('askGeneralPlaceholder')}
+            placeholderTextColor={theme.colors.spanishGray}
+            multiline
+            maxLength={8000}
+            accessibilityLabel={t(commodityName ? 'askPlaceholder' : 'askGeneralPlaceholder')}
+          />
+          <Pressable
+            style={[styles.sendButton, (!question.trim() || busy) && styles.sendButtonDisabled]}
+            disabled={!question.trim() || busy}
+            onPress={() => ask(question)}
+            accessibilityRole="button"
+            accessibilityLabel={t('askSend')}
+          >
+            <Ionicons name="send-outline" size={21} color={theme.colors.paper} />
+          </Pressable>
+        </View>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -368,10 +397,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingTop: theme.spacing.md,
   },
   input: {
     flex: 1,
+    backgroundColor: theme.colors.paper,
     borderWidth: 1,
     borderColor: theme.colors.border,
     borderRadius: theme.radii.md,
@@ -388,7 +420,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.leafGreen,
     borderRadius: theme.radii.md,
     minHeight: 48,
-    minWidth: 72,
+    minWidth: 52,
     paddingHorizontal: theme.spacing.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -396,35 +428,48 @@ const styles = StyleSheet.create({
   sendButtonDisabled: {
     opacity: 0.5,
   },
-  sendButtonText: {
+  suggestions: { gap: theme.spacing.sm },
+  intro: {
+    backgroundColor: theme.colors.cultured,
+    borderRadius: theme.radii.lg,
+    padding: theme.spacing.xl,
+    gap: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+  },
+  introIcon: {
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.md,
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  introTitle: {
     fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.xl,
+    color: theme.colors.forest,
+  },
+  suggestionHeading: {
+    fontFamily: theme.fontFamily.semibold,
+    color: theme.colors.onyx,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.white,
   },
-  suggestionScroll: {
-    flexGrow: 0,
-    maxHeight: 56,
-    marginBottom: theme.spacing.sm,
-  },
-  suggestionsRow: {
+  suggestionChip: {
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    padding: theme.spacing.md,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
   },
-  suggestionChip: {
-    backgroundColor: theme.colors.cultured,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    paddingHorizontal: theme.spacing.md,
-    minHeight: 44,
-    justifyContent: 'center',
-    marginRight: theme.spacing.sm,
-  },
   suggestionText: {
+    flex: 1,
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
-    lineHeight: 22,
+    lineHeight: 24,
     color: theme.colors.davysGray,
   },
   thread: {

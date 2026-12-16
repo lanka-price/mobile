@@ -16,16 +16,15 @@ import { theme } from '../../theme/theme';
 import { useI18n } from '../../i18n/I18nContext';
 import CheckboxList from '../CheckboxList';
 import DropdownSelect from '../DropdownSelect';
-import PriceAreaChart, { SERIES_COLORS, type ChartSeries, type GuideLevels } from './PriceAreaChart';
-import ForecastEstimateCards from './ForecastEstimateCards';
-import { alignSeriesByDate, forecastGuideLevels, groupChartSeries } from './alignSeries';
+import PriceAreaChart, { SERIES_COLORS, type ChartSeries } from './PriceAreaChart';
+import { ForecastStatus } from './ForecastStatus';
+import { alignSeriesByDate, groupChartSeries } from './alignSeries';
 import {
   fetchCommodities,
   fetchHistory,
   fetchMarketsForCommodity,
 } from '../../data/prices';
-import { getForecastForSeries } from '../../forecast/ForecastProvider';
-import { supabase } from '../../utils/supabase';
+import { useSeriesForecast } from '../../forecast/useSeriesForecast';
 import type { Commodity, Market } from '../../types/db';
 import { localizeMarketName } from '../../i18n/marketNames';
 
@@ -56,8 +55,10 @@ export default function CompareChartScreen({
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [cropMarkets, setCropMarkets] = useState<Market[]>([]);
   const [series, setSeries] = useState<ChartSeries[]>([]);
-  const [guides, setGuides] = useState<GuideLevels | null>(null);
-  const [guidesFromForecast, setGuidesFromForecast] = useState(false);
+  const chartSubject = mode === 'crops' && selectedCropIds.length === 1 && series.length === 1
+    && series[0].id === `c-${selectedCropIds[0]}` ? series[0] : undefined;
+  const forecast = useSeriesForecast(chartSubject ? selectedCropIds[0] : undefined, marketId ?? undefined,
+    chartSubject?.unit, chartSubject?.items.at(-1)?.date);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [marketError, setMarketError] = useState(false);
@@ -108,8 +109,6 @@ export default function CompareChartScreen({
         : [];
 
     setSeries([]);
-    setGuides(null);
-    setGuidesFromForecast(false);
     setError(false);
     setLoading(requests.length > 0);
     if (!requests.length) return;
@@ -125,21 +124,6 @@ export default function CompareChartScreen({
         setError(results.some((result) => result.status === 'rejected'));
         setLoading(false);
 
-        if (mode !== 'crops' || requests.length !== 1 || loaded.length !== 1) return;
-        const entry = loaded[0];
-        const quote = quotes.find((q) => q.commodity.id === entry.commodityId)?.price;
-        if (quote?.price_low != null && quote.price_high != null && quote.price_avg != null && quote.price_low < quote.price_high) {
-          setGuides({ min: quote.price_low, avg: quote.price_avg, max: quote.price_high });
-        }
-        const forecast = await getForecastForSeries(supabase as never, {
-          commodityId: entry.commodityId, marketId: entry.marketId, product: entry.label, market: marketName ?? '',
-        }).catch(() => []);
-        if (!current) return;
-        const levels = forecastGuideLevels(forecast);
-        if (levels) {
-          setGuides(levels);
-          setGuidesFromForecast(true);
-        }
       } finally {
         if (current) setLoading(false);
       }
@@ -278,16 +262,16 @@ export default function CompareChartScreen({
                 <PriceAreaChart
                   series={mode === 'crops' && series.length === 1 ? undefined : alignSeriesByDate(entries)}
                   items={mode === 'crops' && series.length === 1 ? entries[0].items : undefined}
-                  guides={landscape && guidesFromForecast && series.length === 1 ? guides : null}
+                  forecasts={chartSubject ? forecast.rows : undefined}
                   unit={unit}
-                  height={landscape ? Math.max(155, height - insets.top - insets.bottom - 145) : 240}
+                  height={landscape ? Math.max(112, Math.min(260, height - insets.top - insets.bottom - 232)) : 240}
                   compact
                 />
               </View>
             ))
           )}
-          {landscape && guides && mode === 'crops' && series.length === 1 ? (
-            <ForecastEstimateCards guides={guides} fromForecast={guidesFromForecast} unit={series[0].unit} />
+          {!loading && chartSubject ? (
+            <ForecastStatus status={forecast.status} rows={forecast.rows} onRetry={forecast.retry} />
           ) : null}
         </ScrollView>
       </View>

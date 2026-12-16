@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
@@ -8,38 +8,23 @@ import { theme } from '../../theme/theme';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatFullDate, formatQuotedPrice } from '../../utils/format';
 import CropBadge from '../icons/CropBadge';
-import PriceAreaChart, { type GuideLevels } from './PriceAreaChart';
-import ForecastEstimateCards from './ForecastEstimateCards';
-import { forecastGuideLevels } from './alignSeries';
-import { getForecastForSeries } from '../../forecast/ForecastProvider';
-import { supabase } from '../../utils/supabase';
+import PriceAreaChart from './PriceAreaChart';
+import { ForecastStatus } from './ForecastStatus';
+import { useSeriesForecast } from '../../forecast/useSeriesForecast';
 import { localizeMarketName } from '../../i18n/marketNames';
 
 export default function LandscapeChartScreen({
   route,
   navigation,
 }: NativeStackScreenProps<RootStackParamList, 'LandscapeChart'>) {
-  const { commodityId, commodityName, marketId, marketName, unit, items, lastRange } = route.params;
+  const { commodityId, commodityName, marketId, marketName, unit, items } = route.params;
   const { t, language } = useI18n();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const landscape = width > height;
   const localizedName = t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName);
   const latest = items[items.length - 1];
-  const [forecastGuides, setForecastGuides] = useState<GuideLevels | null>(null);
-  const guides = forecastGuides ?? lastRange;
-
-  useEffect(() => {
-    let cancelled = false;
-    getForecastForSeries(supabase as never, {
-      commodityId, marketId, product: commodityName, market: marketName ?? '',
-    })
-      .then((rows) => {
-        if (!cancelled) setForecastGuides(forecastGuideLevels(rows));
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, [commodityId, marketId, commodityName, marketName]);
+  const forecast = useSeriesForecast(commodityId, marketId, unit, latest?.date);
 
   return (
     <View
@@ -66,13 +51,13 @@ export default function LandscapeChartScreen({
           <View style={styles.titleRow}>
             <CropBadge name={commodityName} size={36} />
             <View style={styles.titleCopy}>
-              <Text style={styles.title} numberOfLines={1}>
+              <Text style={styles.title} numberOfLines={2}>
                 {localizedName}
               </Text>
-              <Text style={styles.subtitle} numberOfLines={1}>
+              <Text style={styles.subtitle} numberOfLines={2}>
                 {[
                   marketName ? localizeMarketName(marketName, t) : null,
-                  t('recordedPricesOnly', 'Recorded prices'),
+                  t('wholesaleShort'),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -83,30 +68,29 @@ export default function LandscapeChartScreen({
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-        {latest ? (
-          <Text style={styles.latestLine}>
-            {t('lastPriceLabel', 'Last price')}: {latest.date ? formatFullDate(latest.date, language) : ''}
-            {', '}
-            {formatQuotedPrice(latest.value, unit)}
-          </Text>
-        ) : null}
-
         <View style={styles.chartCard}>
           <PriceAreaChart
             items={items}
-            guides={landscape ? forecastGuides : null}
-            height={landscape ? Math.max(155, height - insets.top - insets.bottom - 167) : 240}
+            forecasts={forecast.rows}
+            height={landscape ? Math.max(112, Math.min(260, height - insets.top - insets.bottom - (forecast.rows.length ? 252 : 236))) : 248}
             color={theme.colors.forest}
             unit={unit}
             compact
           />
         </View>
 
-        {landscape && guides ? (
-          <ForecastEstimateCards guides={guides} fromForecast={Boolean(forecastGuides)} unit={unit} />
+        <ForecastStatus status={forecast.status} rows={forecast.rows} onRetry={forecast.retry} />
+        {forecast.rows.length > 0 ? (
+          <View style={styles.forecastList}>
+            <Text accessibilityRole="header" style={styles.forecastHeading}>{t('chartPublishedForecast')}</Text>
+            {forecast.rows.map((point) => (
+              <View key={point.forecastId ?? point.targetDate} style={styles.forecastRow}>
+                <Text style={styles.forecastDate}>{formatFullDate(point.targetDate!, language)}</Text>
+                <Text style={styles.forecastPrice}>{formatQuotedPrice(point.predictedPrice, unit)}</Text>
+              </View>
+            ))}
+          </View>
         ) : null}
-
-        {!landscape || !guides ? <Text style={styles.footnote}>{t('notAForecast')}</Text> : null}
       </ScrollView>
     </View>
   );
@@ -158,14 +142,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: theme.colors.sonicSilver,
   },
-  latestLine: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.sm,
-    lineHeight: 24,
-    color: theme.colors.eerieBlack,
-    marginBottom: theme.spacing.sm,
-    textAlign: 'right',
-  },
   chartCard: {
     flexGrow: 1,
     borderRadius: theme.radii.lg,
@@ -174,11 +150,9 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.paper,
     padding: theme.spacing.md,
   },
-  footnote: {
-    marginTop: theme.spacing.md,
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    lineHeight: 20,
-    color: theme.colors.sonicSilver,
-  },
+  forecastList: { marginTop: theme.spacing.lg, backgroundColor: theme.colors.paper, borderRadius: theme.radii.md, padding: theme.spacing.md },
+  forecastHeading: { fontFamily: theme.fontFamily.bold, color: theme.colors.forest, fontSize: theme.fontSize.sm },
+  forecastRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm, minHeight: 44, borderBottomWidth: 1, borderColor: theme.colors.border },
+  forecastDate: { flex: 1, color: theme.colors.onyx, fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs },
+  forecastPrice: { color: theme.colors.forest, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.xs },
 });

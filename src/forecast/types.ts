@@ -17,8 +17,11 @@ export type Forecast = {
   product: string;
   market: string;
   forecastDate: string;
+  targetDate: string | null;
   horizonDays: number;
   predictedPrice: number | null;
+  predictedLow: number | null;
+  predictedHigh: number | null;
   strategy: string | null;
   modelVersion: string | null;
   validationStatus: string | null;

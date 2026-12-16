@@ -4,7 +4,7 @@
 // Every returned record names which path produced it.
 export type ForecastSource = 'legacy_supabase' | 'option_e_api' | 'option_e_supabase';
 export const FORECAST_SOURCE: ForecastSource =
-  (process.env.EXPO_PUBLIC_FORECAST_SOURCE as ForecastSource) ?? 'legacy_supabase';
+  (process.env.EXPO_PUBLIC_FORECAST_SOURCE as ForecastSource) ?? 'option_e_supabase';
 
 export type OptionEForecastRecord = {
   source: 'option_e_api';
@@ -99,6 +99,9 @@ export type ForecastPredictionRow = {
   target_date: string;
   horizon_day: number;
   predicted_price_avg: number;
+  predicted_low_avg?: number | null;
+  predicted_high_avg?: number | null;
+  training_run_id?: string | null;
   strategy: string;
   model_version: string | null;
   validation_status: string;
@@ -164,9 +167,16 @@ export async function fetchOptionEForecastFromSupabase(
     (max, r) => (r.forecast_date > max ? r.forecast_date : max),
     rows[0].forecast_date
   );
-  return rows
-    .filter((r) => r.forecast_date === latestForecastDate)
-    .sort((a, b) => a.horizon_day - b.horizon_day);
+  const latest = rows.filter((row) => row.forecast_date === latestForecastDate)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.forecast_id.localeCompare(a.forecast_id));
+  const batch = latest[0];
+  const byDate = new Map<string, ForecastPredictionRow>();
+  for (const row of latest) {
+    if (row.series_id !== batch.series_id || row.model_version !== batch.model_version ||
+        row.training_run_id !== batch.training_run_id || byDate.has(row.target_date)) continue;
+    byDate.set(row.target_date, row);
+  }
+  return [...byDate.values()].sort((a, b) => a.target_date.localeCompare(b.target_date));
 }
 
 /**

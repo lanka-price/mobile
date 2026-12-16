@@ -32,7 +32,7 @@ const TAB_ICONS: Record<keyof MainTabParamList, { outline: IoniconName; filled: 
 function MainTabs() {
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
-  const tabHeight = 64 + insets.bottom;
+  const tabHeight = 72 + insets.bottom;
 
   return (
     <Tab.Navigator
@@ -60,11 +60,6 @@ function MainTabs() {
       <Tab.Screen name="News" component={NewsScreen} />
     </Tab.Navigator>
   );
-}
-
-function AskAboutPriceHeaderTitle() {
-  const { t } = useI18n();
-  return <Text style={styles.headerTitle}>{t('askAboutPriceTitle', 'Ask about this price')}</Text>;
 }
 
 function StackNavigation() {
@@ -95,14 +90,15 @@ function StackNavigation() {
       <Stack.Screen
         name="AskAboutPrice"
         component={AskAboutPriceScreen}
-        options={{
+        options={({ route }) => ({
           headerShown: true,
-          headerTitle: () => <AskAboutPriceHeaderTitle />,
+          title: t(route.params.mode === 'crop' ? 'homeCropHelp' : 'askAboutPriceTitle'),
+          headerTitleStyle: styles.headerTitle,
           headerStyle: styles.header,
           headerTintColor: theme.colors.eerieBlack,
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
-        }}
+        })}
       />
     </Stack.Navigator>
   );
@@ -116,6 +112,7 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.xs,
+    lineHeight: 22,
     marginTop: 2,
   },
   tabBar: {

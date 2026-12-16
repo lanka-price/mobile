@@ -5,9 +5,9 @@ import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 import { formatFullDate } from '../utils/format';
 
-export default function StaleBanner({ date }: { date: string }) {
+export default function StaleBanner({ date, compact = false }: { date: string; compact?: boolean }) {
   const { t, language } = useI18n();
-  const label = t('pricesAreOld').replace('{date}', formatFullDate(date, language));
+  const label = compact ? t('newerPriceReportPending') : t('pricesAreOld').replace('{date}', formatFullDate(date, language));
   return (
     <View style={styles.banner} accessibilityRole="text">
       <Ionicons name="time-outline" size={18} color={theme.colors.warning} />

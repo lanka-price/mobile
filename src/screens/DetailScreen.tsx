@@ -134,9 +134,7 @@ export default function DetailScreen() {
         </View>
       ) : null}
 
-      <Text style={styles.honest}>{t('notAForecast')}</Text>
-
-      {latest && isStalePrice(latest.date) ? <StaleBanner date={latest.date} /> : null}
+      {latest && isStalePrice(latest.date) ? <StaleBanner date={latest.date} compact /> : null}
 
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
@@ -148,6 +146,8 @@ export default function DetailScreen() {
               key={item.days}
               onPress={() => setWindowDays(item.days)}
               style={[styles.pill, active && styles.pillActive]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
             >
               <Text style={[styles.pillText, active && styles.pillTextActive]}>{t(item.label)}</Text>
             </Pressable>
@@ -196,9 +196,6 @@ export default function DetailScreen() {
                     marketName: selectedMarket?.name,
                     unit,
                     items: history.map((row) => ({ value: row.price_avg, date: row.date })),
-                    lastRange: latest?.price_low != null && latest.price_high != null && latest.price_low < latest.price_high
-                      ? { min: latest.price_low, avg: latest.price_avg, max: latest.price_high }
-                      : undefined,
                   });
                 }}
                 accessibilityRole="button"
@@ -222,6 +219,7 @@ export default function DetailScreen() {
 
           <Pressable
             style={styles.askButton}
+            accessibilityRole="button"
             onPress={() =>
               navigation.navigate('AskAboutPrice', {
                 commodityId,

@@ -38,10 +38,10 @@ export default function NewsCard({ item, onPress }: NewsCardProps) {
 
   return (
     <Pressable
-      hitSlop={8}
       onPress={onPress}
+      disabled={!onPress}
       style={({ pressed }) => [styles.card, item.urgent && styles.urgentCard, pressed && styles.pressed]}
-      accessibilityRole="button"
+      accessibilityRole={onPress ? "link" : undefined}
     >
       <View style={styles.header}>
         <View style={[styles.badge, { backgroundColor: config.color + '20' }]}>
@@ -54,7 +54,7 @@ export default function NewsCard({ item, onPress }: NewsCardProps) {
         <Text style={styles.dateText}>{item.date}</Text>
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>
+      <Text style={styles.title}>
         {item.title}
       </Text>
 
@@ -77,7 +77,7 @@ export default function NewsCard({ item, onPress }: NewsCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: theme.colors.white,
+    backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
@@ -96,6 +96,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing.xs,
     marginBottom: theme.spacing.sm,
   },
   badge: {

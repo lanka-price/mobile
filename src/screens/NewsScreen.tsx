@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Screen from '../components/Screen';
+import ScreenIntro from '../components/ScreenIntro';
 import NewsCard, { NewsItem } from '../components/NewsCard';
 import EmptyState from '../components/EmptyState';
 import { FadeIn, PriceListSkeleton } from '../components/Motion';
@@ -91,23 +92,24 @@ export default function NewsScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => load('refresh')}>
-      <Text style={styles.heading}>{t('newsTitle')}</Text>
-      <Text style={styles.subheading}>{t('newsHonest')}</Text>
+      <ScreenIntro icon="newspaper-outline" title={t('newsTitle')} description={t('newsHonest')} />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+      <View style={styles.pills}>
         {categories.map((category) => {
           const active = selectedCategory === category.key;
           return (
             <Pressable
               key={category.key}
               onPress={() => setSelectedCategory(category.key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
               style={[styles.pill, active && styles.pillActive]}
             >
               <Text style={[styles.pillText, active && styles.pillTextActive]}>{t(category.labelKey)}</Text>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
 
       {loading && articles.length === 0 ? (
         <PriceListSkeleton />
@@ -149,20 +151,6 @@ export default function NewsScreen() {
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    color: theme.colors.eerieBlack,
-    marginTop: theme.spacing.xs,
-  },
-  subheading: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
-    marginTop: theme.spacing.xs,
-    marginBottom: theme.spacing.md,
-    lineHeight: 24,
-  },
   pills: {
     flexDirection: 'row',
     flexWrap: 'wrap',

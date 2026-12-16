@@ -69,7 +69,7 @@ function makeRow(overrides: Record<string, unknown>) {
 }
 
 async function main() {
-  assert(FORECAST_SOURCE === 'legacy_supabase', 'default FORECAST_SOURCE remains legacy_supabase');
+  assert(FORECAST_SOURCE === 'option_e_supabase', 'default forecast source uses published forecasts');
 
   // --- returns only the latest forecast_date's rows, sorted by horizon ---
   {
@@ -83,6 +83,17 @@ async function main() {
     assert(result.length === 2, 'only rows from the latest forecast_date are returned (2 of 3)');
     assert(result[0].horizon_day === 1 && result[1].horizon_day === 2, 'rows are sorted by horizon_day ascending');
     assert(result.every((r) => r.forecast_date === '2026-08-20'), 'all returned rows share the latest forecast_date');
+  }
+
+  {
+    const rows = [
+      makeRow({ forecast_id: 'old', training_run_id: 'run-a', target_date: '2026-08-25', created_at: '2026-08-22T01:00:00Z' }),
+      makeRow({ forecast_id: 'new1', training_run_id: 'run-b', target_date: '2026-08-24', created_at: '2026-08-22T02:00:00Z' }),
+      makeRow({ forecast_id: 'new2', training_run_id: 'run-b', target_date: '2026-08-25', created_at: '2026-08-22T02:00:00Z' }),
+    ];
+    const { stub } = makeSupabaseStub(rows);
+    const result = await fetchOptionEForecastFromSupabase(stub as any, { commodityId: 21, marketId: 1 });
+    assert(result.map((row) => row.forecast_id).join(',') === 'new1,new2', 'latest publish batch stays separate on a shared forecast date');
   }
 
   // --- Phase 38: the query filters on status='ACTIVE', not just commodity/market ---

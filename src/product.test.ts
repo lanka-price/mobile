@@ -1,3 +1,6 @@
+import { axisDates, definedRuns, priceScale } from './components/charts/chartGeometry';
+import { mapOptionERow, upcomingForecasts } from './forecast/ForecastProvider';
+import type { ForecastPredictionRow } from './utils/forecastSource';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildAskPayload } from './ask/payload.js';
@@ -137,4 +140,31 @@ test('visible copy does not offer a 7-day forecast', () => {
   }
   assert.match(TRANSLATIONS.en.seasonSubtitle, /not a prediction/);
   assert.match(TRANSLATIONS.en.notAForecast, /does not guess future prices/);
+});
+
+
+test('compact chart keeps both dates and preserves missing recorded points', () => {
+  const dates = ['2026-11-19', '2026-11-23', '2026-12-01', '2026-12-11'];
+  assert.deepEqual(axisDates(dates, 145), ['2026-11-19', '2026-12-11']);
+  assert.deepEqual(definedRuns([8, undefined, 9, 10], (point) => point != null), [[8], [9, 10]]);
+  const scale = priceScale([95, 110, 230, 250]);
+  assert.ok(scale.low <= 95 && scale.high >= 250);
+  assert.ok(scale.ticks.length <= 8);
+});
+
+test('published estimates keep actual target dates and bounds and discard obsolete targets', () => {
+  const row: ForecastPredictionRow = {
+    forecast_id: 'fixture-1', series_id: 'fixture', commodity_id: 21, market_id: 1, source_id: 'HARTI',
+    forecast_date: '2026-12-15', target_date: '2026-12-17', horizon_day: 2, predicted_price_avg: 115,
+    predicted_low_avg: 100, predicted_high_avg: 140, strategy: 'fixture', model_version: null,
+    validation_status: 'fixture', reliability_class: null, routing_reason: null, generated_by: 'test',
+    created_at: '2026-12-15T10:00:00Z', status: 'ACTIVE', superseded_by: null, correction_reason: null,
+  };
+  const point = mapOptionERow(row, 'Pumpkin', 'Dambulla');
+  assert.deepEqual([point.targetDate, point.predictedLow, point.predictedPrice, point.predictedHigh],
+    ['2026-12-17', 100, 115, 140]);
+  assert.equal(mapOptionERow({ ...row, predicted_low_avg: 160 }, '', '').predictedLow, null);
+  const expired = { ...point, targetDate: '2026-12-15' };
+  const alreadyRecorded = { ...point, targetDate: '2026-12-16' };
+  assert.deepEqual(upcomingForecasts([expired, alreadyRecorded, point], '2026-12-16', new Date('2026-12-15T20:00:00Z')), [point]);
 });

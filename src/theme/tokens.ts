@@ -22,6 +22,8 @@ export const colors = {
   primary: '#1F7A4D',
   positive: '#1F7A4D',
   forest: '#1E3F2E',
+  forestShade: '#1E3F2EF0',
+  forestFade: '#1E3F2E22',
   badgeGreen: '#539058',
   badgeTile: '#EDF2DA',
   bittersweet: '#B42318',

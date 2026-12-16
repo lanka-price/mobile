@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
+import ScreenIntro from '../components/ScreenIntro';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
 import { PriceListSkeleton } from '../components/Motion';
@@ -142,24 +143,24 @@ export default function PricesScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 72 }}
         ListHeaderComponent={
           <View>
-            <Text style={styles.heading}>{t('marketPricesTitle')}</Text>
+            <ScreenIntro icon="pricetag-outline" title={t('marketPricesTitle')} />
             <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
             <Text style={styles.subheading}>
               {recordedDate
                 ? `${formatFullDate(recordedDate, language)} · ${t('wholesaleShort', 'Wholesale')}`
                 : t('officialNote')}
             </Text>
-            {recordedDate && isStalePrice(recordedDate) ? <StaleBanner date={recordedDate} /> : null}
+            {recordedDate && isStalePrice(recordedDate) ? <StaleBanner date={recordedDate} compact /> : null}
             {error && quotes.length > 0 ? <Text style={styles.inlineError}>{t('loadFailed')}</Text> : null}
             <View style={styles.searchBox}>
               <Ionicons name="search-outline" size={22} color={theme.colors.sonicSilver} />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder={t('searchPlaceholder')}
+                placeholder={t('priceSearchCrop')}
                 placeholderTextColor={theme.colors.spanishGray}
                 style={styles.searchInput}
-                accessibilityLabel={t('searchPlaceholder')}
+                accessibilityLabel={t('priceSearchCrop')}
               />
               {searchQuery ? (
                 <Pressable onPress={() => setSearchQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('searchAgain')}>
@@ -256,12 +257,6 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.sm,
     color: theme.colors.negative,
     marginBottom: theme.spacing.sm,
-  },
-  heading: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    color: theme.colors.forest,
-    marginTop: theme.spacing.xs,
   },
   subheading: {
     fontFamily: theme.fontFamily.medium,

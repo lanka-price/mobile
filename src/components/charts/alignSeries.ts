@@ -30,24 +30,3 @@ export function groupChartSeries(series: ChartSeries[]): Array<[string | null, C
   }
   return [...groups.values()];
 }
-
-export function forecastGuideLevels(
-  predictions: Array<{ predictedPrice?: number | null; price_avg?: number | null; price_low?: number | null; price_high?: number | null }>
-): { min: number; avg: number; max: number } | null {
-  const avgs = predictions
-    .map((row) => row.predictedPrice ?? row.price_avg)
-    .filter((value): value is number => value != null && Number.isFinite(value));
-  if (avgs.length === 0) return null;
-  const lows = predictions
-    .map((row) => row.price_low)
-    .filter((value): value is number => value != null && Number.isFinite(value));
-  const highs = predictions
-    .map((row) => row.price_high)
-    .filter((value): value is number => value != null && Number.isFinite(value));
-  const avg = avgs.reduce((sum, value) => sum + value, 0) / avgs.length;
-  const min = lows.length ? Math.min(...lows) : Math.min(...avgs);
-  const max = highs.length ? Math.max(...highs) : Math.max(...avgs);
-  if (!(Number.isFinite(min) && Number.isFinite(avg) && Number.isFinite(max))) return null;
-  if (min === max) return null;
-  return { min, avg, max };
-}
