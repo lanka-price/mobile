@@ -24,6 +24,7 @@ import {
 import { formatFullDate, isStalePrice } from '../utils/format';
 import MarketSelector from '../components/MarketSelector';
 import StaleBanner from '../components/StaleBanner';
+import { EngagementBannerSlot } from '../engagement/EngagementHost';
 import type { Price } from '../types/db';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
@@ -171,6 +172,8 @@ export default function HomeScreen() {
       {stale && recordedDate ? <StaleBanner date={recordedDate} /> : null}
 
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
+
+      <EngagementBannerSlot enablePush />
 
       {loading && !board ? (
         <PriceListSkeleton />

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "67569965076",
+    "project_id": "lanka-price",
+    "storage_bucket": "lanka-price.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:67569965076:android:8912bff23637170ed82f01",
+        "android_client_info": {
+          "package_name": "com.lankalk.price"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyANRL_qd6p2yWoaNkhd1GTNmOhcm9zDwZE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

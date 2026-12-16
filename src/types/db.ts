@@ -106,9 +106,34 @@ export interface Database {
         Update: { headline_en?: string | null };
         Relationships: [];
       };
+      push_tokens: {
+        Row: {
+          id: number;
+          token: string;
+          platform: string;
+          app_id: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          token: string;
+          platform: string;
+          app_id?: string;
+          updated_at?: string;
+        };
+        Update: {
+          token?: string;
+          platform?: string;
+          app_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      register_push_token: { Args: { device_token: string; device_platform: string }; Returns: undefined };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
