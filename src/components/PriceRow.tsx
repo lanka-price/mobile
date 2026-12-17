@@ -22,6 +22,13 @@ interface PriceRowProps {
   style?: StyleProp<ViewStyle>;
 }
 
+/** "Rs./kg" / "Rs/kg" -> "kg"; anything else is shown trimmed. */
+function shortUnit(unit?: string | null): string {
+  if (!unit) return '';
+  const cleaned = unit.replace(/^Rs\.?\s*\/?/i, '').trim();
+  return cleaned || unit;
+}
+
 export default function PriceRow({
   name,
   priceAvg,
@@ -45,6 +52,7 @@ export default function PriceRow({
       ? theme.colors.bittersweet
       : theme.colors.davysGray;
   const trendIcon = isUp ? 'caret-up' : isDown ? 'caret-down' : 'remove-outline';
+  const unitLabel = shortUnit(unit);
 
   return (
     <Pressable
@@ -54,7 +62,7 @@ export default function PriceRow({
       accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${
         trend == null ? '' : trend > 0 ? `, ${t('upLabel')}` : trend < 0 ? `, ${t('downLabel')}` : `, ${t('sameLabel')}`
       }`}
-      style={({ pressed }) => [styles.rowCard, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.rowCard, theme.shadows.card, pressed && styles.pressed, style]}
     >
       <CropBadge name={name} size={48} />
 
@@ -77,14 +85,17 @@ export default function PriceRow({
         <Text style={styles.priceMain} numberOfLines={1}>
           {formatPrice(priceAvg)}
         </Text>
-        {trend != null ? (
-          <View style={styles.trendRow}>
-            <Ionicons name={trendIcon as 'caret-up'} size={12} color={trendColor} />
-            <Text style={[styles.trendText, { color: trendColor }]}>
-              {isUp ? t('upLabel') : isDown ? t('downLabel') : t('sameLabel')}
-            </Text>
-          </View>
-        ) : null}
+        <View style={styles.priceMeta}>
+          {unitLabel ? <Text style={styles.unitText} numberOfLines={1}>/{unitLabel}</Text> : null}
+          {trend != null ? (
+            <View style={[styles.trendPill, { backgroundColor: `${trendColor}1A` }]}>
+              <Ionicons name={trendIcon as 'caret-up'} size={10} color={trendColor} />
+              <Text style={[styles.trendText, { color: trendColor }]}>
+                {isUp ? t('upLabel') : isDown ? t('downLabel') : t('sameLabel')}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </View>
 
       {onPress ? (
@@ -152,11 +163,24 @@ const styles = StyleSheet.create({
     color: theme.colors.forest,
     textAlign: 'right',
   },
-  trendRow: {
+  priceMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: theme.spacing.xs,
     marginTop: 2,
+  },
+  unitText: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.xs,
+    color: theme.colors.sonicSilver,
+  },
+  trendPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    borderRadius: theme.radii.sm,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
   },
   trendText: {
     fontFamily: theme.fontFamily.semibold,

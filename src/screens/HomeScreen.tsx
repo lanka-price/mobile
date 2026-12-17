@@ -305,6 +305,7 @@ const styles = StyleSheet.create({
     padding: theme.spacing.md,
     marginTop: theme.spacing.md,
     marginBottom: theme.spacing.md,
+    ...theme.shadows.card,
   },
   chartTitle: {
     fontFamily: theme.fontFamily.bold,
@@ -352,6 +353,7 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     minHeight: 72,
     marginBottom: theme.spacing.lg,
+    ...theme.shadows.card,
   },
   pressed: { opacity: 0.76 },
   askIcon: {

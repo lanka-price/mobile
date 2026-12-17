@@ -122,9 +122,9 @@ export default function PricesScreen() {
   }, [visible]);
 
   const rows = useMemo(() => {
-    const list: Array<{ key: string; kind: 'category'; title: string } | { key: string; kind: 'quote'; quote: Quote }> = [];
+    const list: Array<{ key: string; kind: 'category'; title: string; count: number } | { key: string; kind: 'quote'; quote: Quote }> = [];
     for (const [category, items] of grouped) {
-      list.push({ key: `cat-${category}`, kind: 'category', title: formatCategory(category) });
+      list.push({ key: `cat-${category}`, kind: 'category', title: formatCategory(category), count: items.length });
       for (const quote of items) list.push({ key: String(quote.commodity.id), kind: 'quote', quote });
     }
     return list;
@@ -224,7 +224,13 @@ export default function PricesScreen() {
         }
         renderItem={({ item }) =>
           item.kind === 'category' ? (
-            <Text style={styles.categoryTitle}>{item.title}</Text>
+            <View style={styles.categoryRow}>
+              <View style={styles.categoryBar} />
+              <Text style={styles.categoryTitle}>{item.title}</Text>
+              <View style={styles.categoryCount}>
+                <Text style={styles.categoryCountText}>{item.count}</Text>
+              </View>
+            </View>
           ) : (
             <PriceRow
               name={item.quote.commodity.name}
@@ -277,6 +283,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     marginBottom: theme.spacing.sm,
     gap: theme.spacing.sm,
+    ...theme.shadows.card,
   },
   filterRow: {
     flexDirection: 'row',
@@ -367,12 +374,38 @@ const styles = StyleSheet.create({
   section: {
     marginTop: theme.spacing.md,
   },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.md,
+    marginBottom: theme.spacing.xs + 2,
+  },
+  categoryBar: {
+    width: 4,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: theme.colors.salmonPink,
+  },
   categoryTitle: {
+    flex: 1,
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.sm,
     lineHeight: 22,
-    color: theme.colors.sonicSilver,
-    marginTop: theme.spacing.sm,
-    marginBottom: theme.spacing.xs,
+    color: theme.colors.eerieBlack,
+    textTransform: 'capitalize',
+  },
+  categoryCount: {
+    minWidth: 24,
+    paddingHorizontal: theme.spacing.xs + 2,
+    paddingVertical: 2,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.cultured,
+    alignItems: 'center',
+  },
+  categoryCountText: {
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.xs,
+    color: theme.colors.davysGray,
   },
 });

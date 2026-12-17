@@ -51,6 +51,16 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (dict[key]) {
       return dict[key];
     }
+    // Crop names arrive with varying spacing/casing from the catalog
+    // ("Snake Gourd" vs "Snakegourd"); match their translation case-insensitively.
+    if (key.startsWith('crop_')) {
+      const wanted = key.slice(5).toLowerCase();
+      for (const candidate of Object.keys(dict)) {
+        if (candidate.startsWith('crop_') && candidate.slice(5).toLowerCase() === wanted) {
+          return dict[candidate];
+        }
+      }
+    }
     // Fallback to English if translation missing in current language
     const fallbackDict = TRANSLATIONS.en;
     if (fallbackDict[key]) {

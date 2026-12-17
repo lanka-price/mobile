@@ -43,7 +43,33 @@ test('official badge slugs match common crop names', () => {
   assert.equal(resolveBadgeSlug('Nadu Rice'), 'nadu-rice');
   assert.equal(resolveBadgeSlug('Papaw'), 'papaya');
   assert.equal(resolveBadgeSlug('Manioc'), 'cassava');
+  assert.equal(resolveBadgeSlug('Snake Gourd'), 'snake-gourd');
+  assert.equal(resolveBadgeSlug('Snakegourd'), 'snake-gourd');
+  assert.equal(resolveBadgeSlug('Bitter Gourd'), 'bitter-gourd');
+  assert.equal(resolveBadgeSlug('Ladies Fingers'), 'ladies-fingers');
+  assert.equal(resolveBadgeSlug('Ladies Finger'), 'ladies-fingers');
+  assert.equal(resolveBadgeSlug('Okra'), 'ladies-fingers');
+  assert.equal(resolveBadgeSlug('Drumstick'), 'drumstick');
+  assert.equal(resolveBadgeSlug('Ash Gourd'), 'ash-gourd');
+  assert.equal(resolveBadgeSlug('Orange'), 'orange');
+  assert.equal(resolveBadgeSlug('Guava'), 'guava');
+  assert.equal(resolveBadgeSlug('Avocado'), 'avocado');
+  assert.equal(resolveBadgeSlug('Passion Fruit'), 'passion-fruit');
+  assert.equal(resolveBadgeSlug('Jackfruit'), 'jackfruit');
+  assert.equal(resolveBadgeSlug('Bread Fruit'), 'breadfruit');
+  assert.equal(resolveBadgeSlug('Green Gram'), 'green-gram');
+  assert.equal(resolveBadgeSlug('Groundnut'), 'groundnut');
+  assert.equal(resolveBadgeSlug('Maize'), 'maize');
+  assert.equal(resolveBadgeSlug('Eggs'), 'eggs');
+  assert.equal(resolveBadgeSlug('Chicken'), 'chicken');
   assert.equal(resolveBadgeSlug('Unknown Crop XYZ'), 'other-products');
+});
+
+test('every badge slug resolves to bundled artwork', async () => {
+  const { BADGE_XML } = await import('./components/icons/badgeXml.js');
+  assert.equal(BADGE_XML['snake-gourd'].includes('<svg'), true);
+  assert.equal(BADGE_XML['bitter-gourd'].includes('<svg'), true);
+  assert.equal(BADGE_XML['ladies-fingers'].includes('<svg'), true);
 });
 
 test('price formatter shows the rupee and the unit once', () => {

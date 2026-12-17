@@ -226,5 +226,149 @@
     "labelEn": "Other products",
     "group": "other",
     "categoryBadge": true
+  },
+  "snake-gourd": {
+    "file": "svg/vegetables/snake-gourd.svg",
+    "labelEn": "Snake gourd",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "bitter-gourd": {
+    "file": "svg/vegetables/bitter-gourd.svg",
+    "labelEn": "Bitter gourd",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "ladies-fingers": {
+    "file": "svg/vegetables/ladies-fingers.svg",
+    "labelEn": "Ladies fingers",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "drumstick": {
+    "file": "svg/vegetables/drumstick.svg",
+    "labelEn": "Drumstick (murunga)",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "ash-gourd": {
+    "file": "svg/vegetables/ash-gourd.svg",
+    "labelEn": "Ash gourd (kekiri)",
+    "group": "vegetables",
+    "categoryBadge": false
+  },
+  "orange": {
+    "file": "svg/fruit/orange.svg",
+    "labelEn": "Orange",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "mandarin": {
+    "file": "svg/fruit/mandarin.svg",
+    "labelEn": "Mandarin",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "guava": {
+    "file": "svg/fruit/guava.svg",
+    "labelEn": "Guava",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "avocado": {
+    "file": "svg/fruit/avocado.svg",
+    "labelEn": "Avocado",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "passion-fruit": {
+    "file": "svg/fruit/passion-fruit.svg",
+    "labelEn": "Passion fruit",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "jackfruit": {
+    "file": "svg/fruit/jackfruit.svg",
+    "labelEn": "Jackfruit",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "breadfruit": {
+    "file": "svg/fruit/breadfruit.svg",
+    "labelEn": "Breadfruit",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "pomegranate": {
+    "file": "svg/fruit/pomegranate.svg",
+    "labelEn": "Pomegranate",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "grapes": {
+    "file": "svg/fruit/grapes.svg",
+    "labelEn": "Grapes",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "wood-apple": {
+    "file": "svg/fruit/wood-apple.svg",
+    "labelEn": "Wood apple",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "ambarella": {
+    "file": "svg/fruit/ambarella.svg",
+    "labelEn": "Ambarella",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "rambutan": {
+    "file": "svg/fruit/rambutan.svg",
+    "labelEn": "Rambutan",
+    "group": "fruit",
+    "categoryBadge": false
+  },
+  "green-gram": {
+    "file": "svg/staples/green-gram.svg",
+    "labelEn": "Green gram",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "cowpea": {
+    "file": "svg/staples/cowpea.svg",
+    "labelEn": "Cowpea",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "groundnut": {
+    "file": "svg/staples/groundnut.svg",
+    "labelEn": "Groundnut",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "ginger": {
+    "file": "svg/staples/ginger.svg",
+    "labelEn": "Ginger",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "maize": {
+    "file": "svg/staples/maize.svg",
+    "labelEn": "Maize",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "eggs": {
+    "file": "svg/staples/eggs.svg",
+    "labelEn": "Eggs",
+    "group": "staples",
+    "categoryBadge": false
+  },
+  "chicken": {
+    "file": "svg/staples/chicken.svg",
+    "labelEn": "Chicken",
+    "group": "staples",
+    "categoryBadge": false
   }
 }
