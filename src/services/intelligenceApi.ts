@@ -181,6 +181,27 @@ export async function query(input: AskQuestionInput): Promise<IntelligenceApiRes
   });
 }
 
+export interface CropPhotoAnalysis {
+  requestId?: string;
+  isPlantPhoto: boolean;
+  findings: { name: string; visible_evidence: string[] }[];
+  imageQualityNote: string;
+  safeImmediateActions: string[];
+  clarificationQuestions?: string[];
+  officialGuidance: { title?: string; url: string; sourceOrganization?: string; excerpt: string }[];
+  disclaimer: string;
+}
+
+export function analyzeCropPhoto(input: {
+  imageBase64: string;
+  mimeType: string;
+  crop?: string;
+  notes?: string;
+  language: 'en' | 'si' | 'ta';
+}): Promise<IntelligenceApiResult<CropPhotoAnalysis>> {
+  return callIntelligenceApi('/api/ai/vision/crop', input);
+}
+
 export interface CropStartInput {
   problemDescription: string;
   crop?: string;

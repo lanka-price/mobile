@@ -44,6 +44,14 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a crop or field photo to share with Lanka Price.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "./plugins/withFirebaseMessagingColorFix.js",
       "expo-font",
       "expo-image",
