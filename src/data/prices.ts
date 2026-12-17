@@ -3,7 +3,7 @@ import { supabase } from '../utils/supabase';
 import { addDays, FARMER_CROPS } from '../utils/format';
 import type { Commodity, Market, Price } from '../types/db';
 import { preferredMarket as chooseMarket } from './marketPreference';
-import { observedSeries } from './observedSeries';
+import { observedSeries, seasonWindows } from './observedSeries';
 
 const MARKET_KEY = '@lp_selected_market_v1';
 export const boardCacheKey = (marketId: number) => `wholesale-board:${marketId}`;
@@ -24,6 +24,9 @@ export type SeasonCompare = {
   recentCount: number;
   lastYearAvg: number | null;
   lastYearCount: number;
+  previousAvg: number | null;
+  previousCount: number;
+  windows: ReturnType<typeof seasonWindows>;
 };
 
 async function rowsOf<T>(result: { data: T[] | null; error: { message: string } | null }): Promise<T[]> {
@@ -210,12 +213,11 @@ function mean(values: number[]): number | null {
 export async function fetchSeasonCompare(
   marketId: number,
   commodityIds: number[],
-  anchor: string
+  anchor: string,
+  selected?: Price
 ): Promise<SeasonCompare[]> {
   if (commodityIds.length === 0) return [];
-  const recentStart = addDays(anchor, -29);
-  const lastYearEnd = addDays(anchor, -365);
-  const lastYearStart = addDays(lastYearEnd, -29);
+  const windows = seasonWindows(anchor);
 
   const [recentRows, lastYearRows] = await Promise.all([
     rowsOf(
@@ -225,7 +227,7 @@ export async function fetchSeasonCompare(
         .eq('market_id', marketId)
         .eq('price_type', 'wholesale')
         .in('commodity_id', commodityIds)
-        .gte('date', recentStart)
+        .gte('date', windows.previous.start)
         .lte('date', anchor)
     ),
     rowsOf(
@@ -235,14 +237,18 @@ export async function fetchSeasonCompare(
         .eq('market_id', marketId)
         .eq('price_type', 'wholesale')
         .in('commodity_id', commodityIds)
-        .gte('date', lastYearStart)
-        .lte('date', lastYearEnd)
+        .gte('date', windows.lastYear.start)
+        .lte('date', windows.lastYear.end)
     ),
   ]);
 
   return commodityIds.map((commodityId) => {
-    const recent = observedSeries(recentRows.filter((row) => row.commodity_id === commodityId));
-    const lastYear = recent.length ? observedSeries(lastYearRows.filter((row) => row.commodity_id === commodityId), recent[recent.length - 1]) : [];
+    const currentRows = recentRows.filter((row) => row.commodity_id === commodityId);
+    const recent = observedSeries(currentRows.filter((row) => row.date >= windows.recent.start), selected);
+    const reference = recent.at(-1);
+    const lastYear = reference ? observedSeries(lastYearRows.filter((row) => row.commodity_id === commodityId), reference) : [];
+    const previous = reference && !lastYear.length
+      ? observedSeries(currentRows.filter((row) => row.date <= windows.previous.end), reference) : [];
     const lows = recent.map((row) => row.price_low).filter((value): value is number => value != null);
     const highs = recent.map((row) => row.price_high).filter((value): value is number => value != null);
     return {
@@ -253,6 +259,9 @@ export async function fetchSeasonCompare(
       recentCount: recent.length,
       lastYearAvg: mean(lastYear.map((row) => row.price_avg as number)),
       lastYearCount: lastYear.length,
+      previousAvg: mean(previous.map((row) => row.price_avg)),
+      previousCount: previous.length,
+      windows,
     };
   });
 }

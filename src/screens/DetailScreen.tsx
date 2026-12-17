@@ -36,6 +36,7 @@ export default function DetailScreen() {
   const [windowDays, setWindowDays] = useState<30 | 90 | 365>(30);
   const [history, setHistory] = useState<Price[]>([]);
   const [season, setSeason] = useState<SeasonCompare | null>(null);
+  const [seasonError, setSeasonError] = useState(false);
   const [unit, setUnit] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -65,10 +66,10 @@ export default function DetailScreen() {
         setHistory(rows);
         const last = rows[rows.length - 1] ?? null;
         setUnit(last?.unit ?? null);
-        const anchor = last?.date ?? new Date().toISOString().slice(0, 10);
-        const [compared] = await fetchSeasonCompare(marketId, [commodityId], anchor).catch(() => []);
+        const compared = last ? await fetchSeasonCompare(marketId, [commodityId], last.date, last).catch(() => null) : [];
         if (version !== requestVersion.current) return;
-        setSeason(compared ?? null);
+        setSeason(compared?.[0] ?? null);
+        setSeasonError(compared === null);
 
         setError(false);
       } catch {
@@ -87,6 +88,7 @@ export default function DetailScreen() {
     if (!ready) return;
     setHistory([]);
     setSeason(null);
+    setSeasonError(false);
     setLoading(true);
     load('load');
     return () => { requestVersion.current += 1; };
@@ -98,14 +100,13 @@ export default function DetailScreen() {
   const change = latest && previous ? latest.price_avg - previous.price_avg : null;
   const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
 
-  const seasonLine = useMemo(() => {
-    if (!season || season.recentAvg == null || season.lastYearAvg == null || season.lastYearCount === 0) {
-      return t('noLastYear');
-    }
-    const diff = Math.round(season.recentAvg - season.lastYearAvg);
-    const direction = diff > 0 ? t('upLabel') : diff < 0 ? t('downLabel') : t('sameLabel');
-    return `${t('thisPeriod')} ${formatQuotedPrice(season.recentAvg, unit)} · ${t('lastYear')} ${formatQuotedPrice(season.lastYearAvg, unit)} · ${t('difference')} ${formatQuotedPrice(Math.abs(diff), unit)} ${direction}`;
-  }, [season, t, unit]);
+  const periods = season ? [
+    { label: t('thisPeriod'), ...season.windows.recent, avg: season.recentAvg, count: season.recentCount },
+    { label: t('lastYear'), ...season.windows.lastYear, avg: season.lastYearAvg, count: season.lastYearCount },
+    ...(season.previousCount > 0 ? [
+      { label: t('previous30'), ...season.windows.previous, avg: season.previousAvg, count: season.previousCount },
+    ] : []),
+  ] : [];
 
   return (
     <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={() => load('refresh')} showTopBar={false}>
@@ -195,26 +196,35 @@ export default function DetailScreen() {
                     marketId,
                     marketName: selectedMarket?.name,
                     unit,
+                    yearView: windowDays === 365,
                     items: history.map((row) => ({ value: row.price_avg, date: row.date })),
                   });
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={t('viewLarger')}
               >
-                <Ionicons name="expand-outline" size={16} color={theme.colors.forest} />
-                <Text style={styles.viewLargerText}>{t('viewLarger')}</Text>
+                <Ionicons name="expand-outline" size={22} color={theme.colors.forest} />
               </Pressable>
             </View>
             <PriceAreaChart
               items={history.map((row) => ({ value: row.price_avg, date: row.date }))}
               unit={unit}
+              showCoverage
+              yearView={windowDays === 365}
             />
           </View>
 
           <View style={styles.seasonCard}>
             <Text style={styles.seasonTitle}>{t('seasonTitle')}</Text>
-            <Text style={styles.seasonBody}>{seasonLine}</Text>
-            <Text style={styles.seasonNote}>{t('seasonSubtitle')}</Text>
+            {periods.map((period) => (
+              <View key={period.start}>
+                <Text style={styles.seasonBody}>{period.label} · {period.count ? formatQuotedPrice(period.avg, unit, 2) : t('noLastYear')}</Text>
+                <Text style={styles.seasonNote}>
+                  {period.start} – {period.end}{period.count ? ` · ${period.count} ${t('priceReports')}` : ''}
+                </Text>
+              </View>
+            ))}
+            {!season ? <Text style={styles.seasonNote}>{t(seasonError ? 'loadFailed' : 'loadingComparison')}</Text> : null}
           </View>
 
           <Pressable
@@ -361,11 +371,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
     backgroundColor: theme.colors.paper,
-  },
-  viewLargerText: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.forest,
   },
   seasonCard: {
     backgroundColor: theme.colors.cultured,

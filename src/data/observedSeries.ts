@@ -1,7 +1,18 @@
 import type { Price } from '../types/db';
-import { displayUnit } from '../utils/format';
+import { addDays, displayUnit } from '../utils/format';
 
 type Observation = Pick<Price, 'id' | 'date' | 'price_avg' | 'source_id' | 'unit'>;
+
+export function seasonWindows(anchor: string) {
+  const [year, month, day] = anchor.split('-').map(Number);
+  const previousYearDay = Math.min(day, new Date(Date.UTC(year - 1, month, 0)).getUTCDate());
+  const lastYearEnd = `${year - 1}-${anchor.slice(5, 7)}-${String(previousYearDay).padStart(2, '0')}`;
+  return {
+    recent: { start: addDays(anchor, -29), end: anchor },
+    lastYear: { start: addDays(lastYearEnd, -29), end: lastYearEnd },
+    previous: { start: addDays(anchor, -59), end: addDays(anchor, -30) },
+  };
+}
 
 export function samePriceSeries(left: Observation, right: Observation): boolean {
   return left.source_id === right.source_id &&

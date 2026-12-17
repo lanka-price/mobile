@@ -5,6 +5,7 @@ import { useRoute, RouteProp } from '@react-navigation/native';
 import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
+import { localizeMarketName } from '../i18n/marketNames';
 import { query, watchAgentTasks, type AgentStep } from '../services/intelligenceApi';
 import { formatFullDate, formatQuotedPrice } from '../utils/format';
 import { buildAskPayload } from '../ask/payload';
@@ -137,7 +138,7 @@ export default function AskAboutPriceScreen() {
 
   const busy = turns.some((turn) => turn.pending);
   const contextLine = [
-    marketName,
+    marketName ? localizeMarketName(marketName, t) : null,
     price != null ? formatQuotedPrice(price, unit) : null,
     observedDate ? formatFullDate(observedDate, language) : null,
   ]

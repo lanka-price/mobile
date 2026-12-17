@@ -12,7 +12,7 @@ import { safeHttpUrl } from './utils/links.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
-import { observedSeries } from './data/observedSeries.js';
+import { observedSeries, seasonWindows } from './data/observedSeries.js';
 import { alignSeriesByDate, groupChartSeries } from './components/charts/alignSeries.js';
 
 test('a recorded price trend retains one source, unit and value per day', () => {
@@ -22,6 +22,15 @@ test('a recorded price trend retains one source, unit and value per day', () => 
     row(5, '2026-12-10', 'HARTI', 'Rs/kg'), row(6, '2026-12-09', 'CBSL', 'Rs/kg')];
   assert.deepEqual(observedSeries(rows).map(({ id }) => id), [5, 2]);
   assert.deepEqual(observedSeries(rows, rows[0]).map(({ id }) => id), [6, 1]);
+});
+
+test('season windows use 30 calendar days and the same date last year', () => {
+  assert.deepEqual(seasonWindows('2026-12-16'), {
+    recent: { start: '2026-11-17', end: '2026-12-16' },
+    lastYear: { start: '2025-11-17', end: '2025-12-16' },
+    previous: { start: '2026-10-18', end: '2026-11-16' },
+  });
+  assert.deepEqual(seasonWindows('2024-02-29').lastYear, { start: '2023-01-30', end: '2023-02-28' });
 });
 
 test('compare aligns recorded dates without filling a missing quote and keeps units on separate axes', () => {

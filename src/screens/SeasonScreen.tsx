@@ -104,8 +104,8 @@ export default function SeasonScreen() {
         <FadeIn>
           {cards.map((card) => {
             const localName = t(`crop_${card.name.replace(/\s+/g, '')}`, card.name);
-            const diff =
-              card.recentAvg != null && card.lastYearAvg != null ? Math.round(card.recentAvg - card.lastYearAvg) : null;
+            const baseline = card.lastYearAvg ?? card.previousAvg;
+            const diff = card.recentAvg != null && baseline != null ? Math.round(card.recentAvg - baseline) : null;
             return (
               <Pressable
                 key={card.commodityId}
@@ -128,13 +128,20 @@ export default function SeasonScreen() {
                 <View style={styles.periods}>
                   <View style={styles.period}>
                     <Text style={styles.meta}>{t('thisPeriod')}</Text>
-                    <Text style={styles.cardLine}>{formatQuotedPrice(card.recentAvg, card.unit)}</Text>
+                    <Text style={styles.cardLine}>{formatQuotedPrice(card.recentAvg, card.unit, 2)}</Text>
+                    <Text style={styles.meta}>{card.windows.recent.start} – {card.windows.recent.end}</Text>
                   </View>
                   <View style={styles.period}>
                     <Text style={styles.meta}>{t('lastYear')}</Text>
-                    <Text style={styles.cardLine}>{card.lastYearCount > 0 ? formatQuotedPrice(card.lastYearAvg, card.unit) : t('noLastYear')}</Text>
+                    <Text style={styles.cardLine}>{card.lastYearCount > 0 ? formatQuotedPrice(card.lastYearAvg, card.unit, 2) : t('noLastYear')}</Text>
+                    <Text style={styles.meta}>{card.windows.lastYear.start} – {card.windows.lastYear.end}</Text>
                   </View>
                 </View>
+                {card.previousCount > 0 ? (
+                  <Text style={styles.meta}>
+                    {t('previous30')} · {formatQuotedPrice(card.previousAvg, card.unit, 2)} · {card.windows.previous.start} – {card.windows.previous.end}
+                  </Text>
+                ) : null}
                 {diff != null ? (
                   <Text style={[styles.diff, diff < 0 && styles.diffDown]}>
                     {t('difference')}: {formatQuotedPrice(Math.abs(diff), card.unit)}{' '}

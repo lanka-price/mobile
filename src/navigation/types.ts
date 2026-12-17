@@ -22,6 +22,7 @@ export type RootStackParamList = {
     marketId: number;
     marketName?: string;
     unit?: string | null;
+    yearView?: boolean;
     items: ChartPoint[];
   };
   CompareChart: {

@@ -26,6 +26,8 @@ type Props = {
   color?: string;
   compact?: boolean;
   unit?: string | null;
+  showCoverage?: boolean;
+  yearView?: boolean;
 };
 
 const SERIES_COLORS = [
@@ -39,7 +41,7 @@ const isPrice = (value: number | null | undefined): value is number => value != 
 const validDate = (date?: string | null): date is string => Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(dayNumber(date)));
 
 export default function PriceAreaChart({
-  items, series, forecasts = [], height = 200, color = theme.colors.forest, compact = false, unit,
+  items, series, forecasts = [], height = 200, color = theme.colors.forest, compact = false, unit, showCoverage = false, yearView = false,
 }: Props) {
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string>();
@@ -53,6 +55,9 @@ export default function PriceAreaChart({
   const next = forecasts.filter((point) => validDate(point.targetDate) && isPrice(point.predictedPrice));
   const dates = [...new Set([...recorded.map((point) => point.date!), ...next.map((point) => point.targetDate!)])].sort();
   const latest = recorded.reduce((best, point) => point.date! >= best.date! ? point : best);
+  const earliest = dates[0];
+  const includeYear = yearView || earliest.slice(0, 4) !== dates.at(-1)!.slice(0, 4);
+  const dateLabelWidth = includeYear ? 72 : 52;
   const selection = selected && dates.includes(selected) ? selected : latest.date!;
   const focus = dates.indexOf(selection);
   const focusForecast = next.find((point) => point.targetDate === selection);
@@ -84,7 +89,9 @@ export default function PriceAreaChart({
 
   return (
     <View style={styles.wrap} onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}>
-      {!compact ? <Text style={styles.caption}>{t('chartHistoryCaption')}</Text> : null}
+      {showCoverage ? (
+        <Text style={styles.caption}>{t('chartRecordedRange')} · {earliest} – {latest.date}</Text>
+      ) : !compact ? <Text style={styles.caption}>{t('chartHistoryCaption')}</Text> : null}
       {lines.length > 1 || next.length > 0 ? (
         <View style={styles.legend}>
           {lines.map((line) => (
@@ -182,8 +189,8 @@ export default function PriceAreaChart({
           </View>
           <View style={styles.dateAxis} accessibilityLabel={dateTicks.map((date) => formatFullDate(date, language)).join(' · ')}>
             {dateTicks.map((date) => (
-              <Text key={date} style={[styles.axis, styles.dateTick, { left: Math.min(width - 52, Math.max(0, x(date) - 26)) }]}>
-                {date.slice(8, 10)}/{date.slice(5, 7)}
+              <Text key={date} style={[styles.axis, styles.dateTick, { width: dateLabelWidth, left: Math.max(0, Math.min(width - dateLabelWidth, x(date) - dateLabelWidth / 2)) }]}>
+                {date.slice(8, 10)}/{date.slice(5, 7)}{includeYear ? `/${date.slice(2, 4)}` : ''}
               </Text>
             ))}
           </View>
@@ -205,7 +212,7 @@ const styles = StyleSheet.create({
   axis: { fontFamily: theme.fontFamily.medium, fontSize: 13, color: theme.colors.onyx, lineHeight: 17 },
   yTick: { position: 'absolute', width: AXIS_LEFT - 8, textAlign: 'right' },
   dateAxis: { height: 24, position: 'relative' },
-  dateTick: { position: 'absolute', width: 52, textAlign: 'center' },
+  dateTick: { position: 'absolute', textAlign: 'center' },
   unit: { fontFamily: theme.fontFamily.medium, fontSize: 12, color: theme.colors.sonicSilver, marginTop: 6 },
   readout: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, backgroundColor: theme.colors.white, paddingHorizontal: theme.spacing.sm, paddingVertical: 4, borderRadius: theme.radii.sm },
   readoutCopy: { flex: 1 },

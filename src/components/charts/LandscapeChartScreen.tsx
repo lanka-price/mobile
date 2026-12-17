@@ -17,7 +17,7 @@ export default function LandscapeChartScreen({
   route,
   navigation,
 }: NativeStackScreenProps<RootStackParamList, 'LandscapeChart'>) {
-  const { commodityId, commodityName, marketId, marketName, unit, items } = route.params;
+  const { commodityId, commodityName, marketId, marketName, unit, items, yearView } = route.params;
   const { t, language } = useI18n();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -75,6 +75,8 @@ export default function LandscapeChartScreen({
             height={landscape ? Math.max(112, Math.min(260, height - insets.top - insets.bottom - (forecast.rows.length ? 252 : 236))) : 248}
             color={theme.colors.forest}
             unit={unit}
+            showCoverage
+            yearView={yearView}
             compact
           />
         </View>

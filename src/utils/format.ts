@@ -30,9 +30,9 @@ export function displayUnit(unit?: string | null): string {
   return cleaned;
 }
 
-export function formatQuotedPrice(value: number | null | undefined, unit?: string | null): string {
+export function formatQuotedPrice(value: number | null | undefined, unit?: string | null, maximumFractionDigits = 0): string {
   if (value == null || Number.isNaN(value)) return '—';
-  return `Rs. ${Math.round(value).toLocaleString()}/${displayUnit(unit)}`;
+  return `Rs. ${value.toLocaleString(undefined, { maximumFractionDigits })}/${displayUnit(unit)}`;
 }
 
 export function formatPrice(value: number | null | undefined): string {
