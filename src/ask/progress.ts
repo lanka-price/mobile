@@ -12,6 +12,33 @@ export type PhaseView = {
 
 const ORDER: ProgressPhase[] = ['understanding', 'researching', 'checking', 'answering'];
 
+const ACTIVITY_KEY: Record<string, string> = {
+  get_current_price: 'askCheckingMarket',
+  get_market_statistics: 'askComparingPrices',
+  compare_markets: 'askComparingPrices',
+  compare_commodities: 'askComparingPrices',
+  compare_periods: 'askComparingPrices',
+  get_weather_data: 'askCheckingWeather',
+  inspect_source: 'askReadingSource',
+  inspect_document: 'askReadingSource',
+  read_crop_guide: 'askReadingGuide',
+  discover_images: 'askFindingPicture',
+  analyze_photo: 'askPhotoChecking',
+  ask_farmer: 'phaseUnderstanding',
+};
+
+const PHASE_KEY = {
+  understanding: 'phaseUnderstanding',
+  researching: 'phaseResearching',
+  checking: 'phaseChecking',
+  answering: 'phaseAnswering',
+} as const;
+
+/** The translation key that names one step for the farmer. The raw tool name is never shown. */
+export function activityLabelKey(type: string): string {
+  return ACTIVITY_KEY[type] ?? PHASE_KEY[phaseForStep(type)];
+}
+
 /** Maps a backend step onto one farmer-facing stage. The raw tool name is never shown. */
 export function phaseForStep(type: string): ProgressPhase {
   const name = type.toLowerCase();
@@ -27,7 +54,7 @@ export function phaseForStep(type: string): ProgressPhase {
     return 'checking';
   }
   if (name.includes('synthes') || name === 'compose' || name.includes('answer')) return 'answering';
-  if (name.includes('read_question') || name.includes('understand') || name === 'prepare_request') return 'understanding';
+  if (name.startsWith('analyze_photo') || name === 'ask_farmer' || name.includes('read_question') || name.includes('understand') || name === 'prepare_request') return 'understanding';
   return 'researching';
 }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useRoute, RouteProp } from '@react-navigation/native';
@@ -7,23 +7,78 @@ import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeMarketName } from '../i18n/marketNames';
-import { analyzeCropPhoto, query, watchAgentTasks, type AgentStep } from '../services/intelligenceApi';
+import { analyzeCropPhoto, query, watchAgentTasks, type AgentStep, type CropPhotoAnalysis } from '../services/intelligenceApi';
 import { formatFullDate, formatQuotedPrice } from '../utils/format';
 import { buildAskPayload } from '../ask/payload';
 import AgentProgress from '../ask/AgentProgress';
 import { responsePreview } from '../ask/answers';
-import { ReportBlocks, type ReportBlock } from '../ask/ReportBlocks';
+import { PictureViewer, ReportBlocks, type ReportBlock } from '../ask/ReportBlocks';
+import AnswerText from '../ask/AnswerText';
 import type { RootStackParamList } from '../navigation/types';
 import type {
   AnswerResponse,
   ComparisonResponse,
   ErrorResponse,
+  IntelligenceApiResult,
   PriceResponse,
   QueryResult,
   ResearchResponse,
   StructuredResponse,
   TrendResponse,
 } from '../types/intelligence';
+
+type Translate = (key: string, fallback?: string) => string;
+type FailureKind = Extract<IntelligenceApiResult<unknown>, { ok: false }>['kind'];
+
+/** What went wrong, in the farmer's words. Never the server's own message. */
+function failureText(kind: FailureKind, t: Translate): string {
+  switch (kind) {
+    case 'UNAUTHENTICATED':
+      return t('askSessionExpired');
+    case 'RATE_LIMITED':
+      return t('askRateLimited');
+    case 'AI_CAPACITY_UNAVAILABLE':
+      return t('askCapacityUnavailable');
+    case 'SERVICE_UNAVAILABLE':
+      return t('askServiceUnavailable');
+    case 'INVALID_REQUEST':
+      return t('askInvalidRequest');
+    case 'NETWORK_ERROR':
+      return t('askNetworkError');
+    default:
+      return t('askUnknownError');
+  }
+}
+
+/** The photo is too large or of an unsupported kind only for a rejected request; the other causes are the shared ones. */
+function photoFailureText(kind: FailureKind, t: Translate): string {
+  if (kind === 'INVALID_REQUEST') return t('askPhotoInvalid');
+  if (kind === 'UNKNOWN_ERROR' || kind === 'FORBIDDEN') return t('askPhotoFailed');
+  return failureText(kind, t);
+}
+
+/**
+ * A photo the agent did not take up: not a plant, too unclear to read, or the fuller answer failed.
+ * The photo check is shown on its own, with its safe steps and the disclaimer as a note.
+ */
+function photoCheckResponse(item: CropPhotoAnalysis, language: 'en' | 'si' | 'ta'): QueryResult {
+  const findings = (item.findings ?? []).map((finding) => [finding.name, ...finding.visible_evidence].join(' · '));
+  const response = {
+    type: 'answer' as const,
+    language,
+    content: [
+      ...findings,
+      item.imageQualityNote,
+      ...(item.safeImmediateActions ?? []),
+      ...(item.clarificationQuestions ?? []),
+    ].filter(Boolean).join('\n\n'),
+    limitations: [item.disclaimer, ...(item.researchNote ? [item.researchNote] : [])].filter(Boolean),
+    report: (item.officialGuidance ?? []).map((source) => ({
+      type: 'evidence', summary: source.excerpt, source: source.sourceOrganization ?? source.title, url: source.url,
+    })),
+  };
+  return { response };
+}
 
 type Turn = {
   id: string;
@@ -47,10 +102,13 @@ export default function AskAboutPriceScreen() {
   const [question, setQuestion] = useState('');
   const [photo, setPhoto] = useState<{ uri: string; imageBase64: string; mimeType: string }>();
   const [photoError, setPhotoError] = useState(false);
-  const [photoNotes, setPhotoNotes] = useState<string>();
+  const [viewerPhoto, setViewerPhoto] = useState<string>();
   const choosePhoto = async () => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.65, exif: false });
+      // The picker cannot resize, but it re-encodes the photo, so the quality sets the upload size. A phone-camera
+      // photo at full quality is often too large for the upload limit below; half quality is small enough and
+      // keeps lesions and insects visible. Animated pictures stay animated only at quality 1.
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], base64: true, quality: 0.5, exif: false });
       if (result.canceled) return;
       const { uri, base64 } = result.assets[0];
       const mimeType = base64?.startsWith('/9j/') ? 'image/jpeg' : base64?.startsWith('iVBOR') ? 'image/png' :
@@ -60,7 +118,6 @@ export default function AskAboutPriceScreen() {
         return;
       }
       setPhotoError(false);
-      setPhotoNotes(undefined);
       setPhoto({ uri, imageBase64: base64, mimeType });
     } catch {
       setPhotoError(true);
@@ -76,117 +133,103 @@ export default function AskAboutPriceScreen() {
   const ask = useCallback(
     async (text: string) => {
       const trimmed = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
-      if ((!trimmed && (!photo || photoNotes !== undefined)) || pending.current) return;
+      if ((!trimmed && !photo) || pending.current) return;
       pending.current = true;
       const id = `turn_${Date.now().toString(36)}`;
+      const sentPhoto = photo;
       setQuestion('');
-      setTurns((current) => [...current, { id, question: trimmed || t('askPhoto'), steps: [], pending: true, photoUri: photo?.uri }]);
-      if (photo) {
-        const notes = [photoNotes, trimmed].filter(Boolean).join("\n").slice(-500);
-        const result = await analyzeCropPhoto({
-          imageBase64: photo.imageBase64, mimeType: photo.mimeType, crop: commodityName,
-          language, notes: notes || undefined,
-        });
-        pending.current = false;
-        if (!result.ok) {
-          setTurns((current) => current.map((turn) => turn.id === id
-            ? { ...turn, pending: false, error: t('askPhotoFailed') } : turn));
-          return;
-        }
-        const item = result.data;
-        const findings = item.findings.map((finding) => [finding.name, ...finding.visible_evidence].join(' · '));
-        const response = {
-          type: 'answer' as const, language,
-          content: [
-            ...findings, item.imageQualityNote, ...item.safeImmediateActions,
-            ...(item.clarificationQuestions ?? []), item.disclaimer,
-          ].filter(Boolean).join('\n\n'),
-          report: item.officialGuidance.map((source) => ({ type: 'evidence', summary: source.excerpt, source: source.sourceOrganization ?? source.title, url: source.url })),
-        };
-        setPhotoNotes(notes);
-        setTurns((current) => current.map((turn) => turn.id === id ? { ...turn, pending: false, result: { response } } : turn));
-        return;
-      }
+      setTurns((current) => [...current, {
+        id, question: trimmed || t('askPhoto'), pending: true, photoUri: sentPhoto?.uri,
+        // Reading the photo is the first step. The progress stream replaces this list as the work goes on.
+        steps: sentPhoto ? [{ id: 'photo', type: 'analyze_photo', goal: '', status: 'running' }] : [],
+      }]);
       const runId = `run_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
       const watch = watchAgentTasks(runId, (steps) => {
         setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, steps } : turn)));
       });
-      await watch.ready;
-      const payload = buildAskPayload({
-        message: trimmed,
-        language,
-        sessionId,
-        runId,
-        commodityId,
-        marketId,
-        observedDate,
-        unit,
-        screen: 'ask',
-      });
-      const result = await query({
-        message: String(payload.message),
-        language,
-        sessionId,
-        runId,
-        context: payload.context as
-          | {
-              commodityId?: number;
-              marketId?: number;
-              observedDate?: string;
-              unit?: string;
-              screen?: 'ask';
-            }
-          | undefined,
-      });
-      pending.current = false;
-      setTimeout(() => watch.stop(), 800);
+      const fail = (message: string) => {
+        setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, pending: false, error: message } : turn)));
+      };
+      try {
+        await watch.ready;
+        if (sentPhoto) {
+          // One request: the photo is read, then the research agent continues from what it saw.
+          const result = await analyzeCropPhoto({
+            imageBase64: sentPhoto.imageBase64, mimeType: sentPhoto.mimeType, crop: commodityName,
+            language, notes: trimmed || undefined, research: true, runId, sessionId,
+          });
+          if (!result.ok) {
+            fail(photoFailureText(result.kind, t));
+            return;
+          }
+          const item = result.data;
+          // The photo has been read. A later message is an ordinary question in the same case, so it goes to the agent.
+          setPhoto(undefined);
+          if (item.response) {
+            if (item.sessionId) setSessionId(item.sessionId);
+            const response = item.response;
+            setTurns((current) => current.map((turn) => (turn.id === id
+              ? { ...turn, pending: false, result: { response, sessionId: item.sessionId, intent: item.intent, requestId: item.requestId } }
+              : turn)));
+          } else {
+            const checked = photoCheckResponse(item, language);
+            setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, pending: false, result: checked } : turn)));
+          }
+          return;
+        }
 
-      if (!result.ok) {
-        const message =
-          result.kind === 'UNAUTHENTICATED'
-            ? t('askSessionExpired')
-            : result.kind === 'RATE_LIMITED'
-              ? t('askRateLimited')
-              : result.kind === 'AI_CAPACITY_UNAVAILABLE'
-                ? t('askCapacityUnavailable')
-                : result.kind === 'SERVICE_UNAVAILABLE'
-                  ? t('askServiceUnavailable')
-                  : result.kind === 'INVALID_REQUEST'
-                    ? t('askInvalidRequest')
-                    : result.kind === 'NETWORK_ERROR'
-                      ? t('askNetworkError')
-                      : t('askUnknownError');
+        const payload = buildAskPayload({
+          message: trimmed,
+          language,
+          sessionId,
+          runId,
+          commodityId,
+          marketId,
+          observedDate,
+          unit,
+          screen: 'ask',
+        });
+        const result = await query({
+          message: String(payload.message),
+          language,
+          sessionId,
+          runId,
+          context: payload.context as
+            | {
+                commodityId?: number;
+                marketId?: number;
+                observedDate?: string;
+                unit?: string;
+                screen?: 'ask';
+              }
+            | undefined,
+        });
+        if (!result.ok) {
+          fail(failureText(result.kind, t));
+          return;
+        }
+        if (result.data.sessionId) setSessionId(result.data.sessionId);
         setTurns((current) =>
           current.map((turn) =>
             turn.id === id
               ? {
                   ...turn,
                   pending: false,
-                  error: message,
+                  result: result.data,
                 }
               : turn
           )
         );
-        return;
+      } finally {
+        pending.current = false;
+        setTimeout(() => watch.stop(), 800);
       }
-      if (result.data.sessionId) setSessionId(result.data.sessionId);
-      setTurns((current) =>
-        current.map((turn) =>
-          turn.id === id
-            ? {
-                ...turn,
-                pending: false,
-                result: result.data,
-              }
-            : turn
-        )
-      );
     },
-    [commodityId, commodityName, marketId, observedDate, unit, language, sessionId, photo, photoNotes, t]
+    [commodityId, commodityName, marketId, observedDate, unit, language, sessionId, photo, t]
   );
 
   const busy = turns.some((turn) => turn.pending);
-  const canSend = Boolean(question.trim()) || Boolean(photo && photoNotes === undefined);
+  const canSend = Boolean(question.trim()) || Boolean(photo);
   const contextLine = [
     marketName ? localizeMarketName(marketName, t) : null,
     price != null ? formatQuotedPrice(price, unit) : null,
@@ -242,9 +285,17 @@ export default function AskAboutPriceScreen() {
                 <Text style={styles.question} numberOfLines={latest ? undefined : 2}>
                   {turn.question}
                 </Text>
-                {turn.photoUri ? <Image source={{ uri: turn.photoUri }} style={styles.photoPreview} /> : null}
-                {turn.pending && turn.photoUri ? <Text style={styles.contextSubtitle}>{t('askPhotoChecking')}</Text> : null}
-                {turn.pending && !turn.photoUri ? <AgentProgress steps={turn.steps} active t={t} /> : null}
+                {turn.photoUri ? (
+                  <Pressable
+                    onPress={() => setViewerPhoto(turn.photoUri)}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={t('askTapToEnlarge')}
+                    style={({ pressed }) => pressed && styles.pressed}
+                  >
+                    <Image source={{ uri: turn.photoUri }} style={styles.photoPreview} />
+                  </Pressable>
+                ) : null}
+                {turn.pending ? <AgentProgress steps={turn.steps} active t={t} /> : null}
                 {turn.error ? (
                   <View style={styles.errorCard}>
                     <Text style={styles.errorText}>{turn.error}</Text>
@@ -271,6 +322,16 @@ export default function AskAboutPriceScreen() {
         </ScrollView>
 
         {photoError ? <Text style={styles.errorText}>{t('askPhotoInvalid')}</Text> : null}
+        <Modal
+          visible={viewerPhoto !== undefined}
+          transparent
+          animationType="fade"
+          statusBarTranslucent
+          navigationBarTranslucent
+          onRequestClose={() => setViewerPhoto(undefined)}
+        >
+          <PictureViewer uri={viewerPhoto ?? ''} line="" onClose={() => setViewerPhoto(undefined)} t={t} />
+        </Modal>
         {photo && !busy ? (
           <View style={styles.photoRow}>
             <Image source={{ uri: photo.uri }} style={styles.photoPreview} />
@@ -427,7 +488,7 @@ function AnswerView({
   };
   return (
     <View style={styles.answerCard}>
-      <Text style={styles.answerBody}>{extra.content ?? extra.summary ?? t('askNoContent')}</Text>
+      <AnswerText text={String(extra.content ?? extra.summary ?? t('askNoContent'))} />
       <ReportBlocks blocks={extra.report ?? []} limitations={extra.limitations ?? []} t={t} />
     </View>
   );
@@ -460,7 +521,8 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     color: theme.colors.sonicSilver,
   },
-  photoPreview: { width: 84, height: 70, borderRadius: theme.radii.md },
+  photoPreview: { width: 128, height: 96, borderRadius: theme.radii.md, backgroundColor: theme.colors.cultured },
+  pressed: { opacity: 0.85 },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, marginVertical: theme.spacing.sm },
   photoButton: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   inputRow: {

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildAskPayload } from './ask/payload.js';
 import { clipExcerpt, usableTable } from './ask/evidence.js';
-import { progressPhases, phaseForStep } from './ask/progress.js';
+import { activityLabelKey, progressPhases, phaseForStep } from './ask/progress.js';
+import { isLocalScript, parseAnswer } from './ask/answerParsing.js';
 import { uniqueLines } from './ask/answers.js';
 import { formatQuotedPrice, isStalePrice } from './utils/format.js';
 import { safeHttpUrl } from './utils/links.js';
@@ -202,4 +203,97 @@ test('published estimates keep actual target dates and bounds and discard obsole
   const expired = { ...point, targetDate: '2026-12-15' };
   const alreadyRecorded = { ...point, targetDate: '2026-12-16' };
   assert.deepEqual(upcomingForecasts([expired, alreadyRecorded, point], '2026-12-16', new Date('2026-12-15T20:00:00Z')), [point]);
+});
+
+test('an agent answer is laid out as the direct answer, headed sections, numbered steps and a closing question', () => {
+  const answer = [
+    'Your photo shows a dark lesion on the stem. Early blight is one possible cause.',
+    '',
+    'What to check first',
+    '1. Cut the stem lengthwise.',
+    '2. Look at the base.',
+    '',
+    'Treatment',
+    '• The guide gives no product for this.',
+    '• Show the stem to your Agriculture Instructor.',
+    '',
+    'If you cut the stem open, tell me what you saw inside?',
+  ].join('\n');
+  assert.deepEqual(parseAnswer(answer), [
+    { kind: 'paragraph', text: 'Your photo shows a dark lesion on the stem. Early blight is one possible cause.' },
+    {
+      kind: 'section', title: 'What to check first', paragraphs: [], items: [
+        { kind: 'step', number: 1, text: 'Cut the stem lengthwise.' },
+        { kind: 'step', number: 2, text: 'Look at the base.' },
+      ],
+    },
+    {
+      kind: 'section', title: 'Treatment', paragraphs: [], items: [
+        { kind: 'bullet', text: 'The guide gives no product for this.' },
+        { kind: 'bullet', text: 'Show the stem to your Agriculture Instructor.' },
+      ],
+    },
+    { kind: 'followUp', text: 'If you cut the stem open, tell me what you saw inside?' },
+  ]);
+});
+
+test('a price answer and other plain text stay ordinary paragraphs', () => {
+  const price = 'The modal price of Tomato at Dambulla on 2026-12-11 is Rs. 615 per kg.\n\nThis is the last known verified price.';
+  assert.deepEqual(parseAnswer(price), [
+    { kind: 'paragraph', text: 'The modal price of Tomato at Dambulla on 2026-12-11 is Rs. 615 per kg.' },
+    { kind: 'paragraph', text: 'This is the last known verified price.' },
+  ]);
+  assert.deepEqual(parseAnswer(''), []);
+  // A sentence before a list is not turned into a heading, and a dose is not read as a step number.
+  assert.deepEqual(parseAnswer('Wilting has several causes. Check the stem first.\n- 2 ml per litre is a dose.\n* Keep rows open.'), [
+    { kind: 'paragraph', text: 'Wilting has several causes. Check the stem first.' },
+    {
+      kind: 'section', title: '', paragraphs: [], items: [
+        { kind: 'bullet', text: '2 ml per litre is a dose.' },
+        { kind: 'bullet', text: 'Keep rows open.' },
+      ],
+    },
+  ]);
+  // A closing line that is not a question is a paragraph, not an offer of a next step.
+  assert.deepEqual(parseAnswer('Steps\n• Do this.\nThat is all the guide gives.'), [
+    { kind: 'section', title: 'Steps', paragraphs: [], items: [{ kind: 'bullet', text: 'Do this.' }] },
+    { kind: 'paragraph', text: 'That is all the guide gives.' },
+  ]);
+});
+
+test('Sinhala and Tamil answers are read the same way and get more line room', () => {
+  assert.equal(isLocalScript('ඔබේ පැළයේ කඳේ අඳුරු ලපයක් තිබේ.'), true);
+  assert.equal(isLocalScript('இலைகள் மஞ்சளாகுகின்றன.'), true);
+  assert.equal(isLocalScript('Tomato at Dambulla.'), false);
+  const parts = parseAnswer('ඔබේ පැළයේ කඳේ අඳුරු ලපයක් තිබේ.\n\nදැන් කළ යුත්තේ\n1. කඳ දිගේ කපන්න.\n• බලපෑ කොළ ඉවත් කරන්න.');
+  assert.deepEqual(parts.map((part) => part.kind), ['paragraph', 'section']);
+  const section = parts[1];
+  assert.equal(section.kind === 'section' && section.title, 'දැන් කළ යුත්තේ');
+  assert.deepEqual(section.kind === 'section' && section.items.map((item) => item.kind), ['step', 'bullet']);
+});
+
+test('the photo check and the research steps have a farmer-facing label in every language', () => {
+  const steps = ['analyze_photo', 'read_crop_guide', 'discover_images', 'ask_farmer', 'present_answer', 'investigate_crop_problem', 'search_rag', 'select_capabilities', 'agent', 'execute_tools', 'verify_claims', 'compose_response'];
+  const keys = steps.map(activityLabelKey);
+  for (const language of ['en', 'si', 'ta'] as const) {
+    for (const key of keys) assert.ok(TRANSLATIONS[language][key], `${language}.${key}`);
+  }
+  assert.equal(activityLabelKey('analyze_photo'), 'askPhotoChecking');
+  assert.equal(activityLabelKey('read_crop_guide'), 'askReadingGuide');
+  assert.equal(activityLabelKey('ask_farmer'), 'phaseUnderstanding');
+  assert.equal(activityLabelKey('present_answer'), 'phaseAnswering');
+  assert.equal(activityLabelKey('inspect_source'), 'askReadingSource');
+  assert.equal(JSON.stringify(keys).includes('read_crop_guide'), false);
+  assert.equal(phaseForStep('analyze_photo'), 'understanding');
+});
+
+test('the strings used for pictures and notes exist in the three languages', () => {
+  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions'];
+  for (const language of ['en', 'si', 'ta'] as const) {
+    for (const key of keys) assert.ok(TRANSLATIONS[language][key], `${language}.${key}`);
+  }
+  for (const language of ['en', 'si', 'ta'] as const) {
+    assert.match(TRANSLATIONS[language].askNotesMore, /\{count\}/);
+    assert.match(TRANSLATIONS[language].askCropHelpInstructions, /photo|ඡායාරූප|பட/);
+  }
 });

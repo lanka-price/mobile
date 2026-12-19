@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
 import { clipExcerpt, usableTable } from './evidence';
 import { uniqueLines } from './answers';
@@ -19,6 +20,11 @@ export type ReportBlock = {
   page?: string | number;
 };
 
+type Translate = (key: string, fallback?: string) => string;
+
+/** Notes shown before the rest fold away behind "show more". */
+const VISIBLE_NOTES = 3;
+
 export function ReportBlocks({
   blocks,
   limitations,
@@ -26,7 +32,7 @@ export function ReportBlocks({
 }: {
   blocks: ReportBlock[];
   limitations: string[];
-  t: (key: string, fallback?: string) => string;
+  t: Translate;
 }) {
   const evidenceByText = new Map<string, ReportBlock>();
   for (const block of blocks) {
@@ -39,6 +45,8 @@ export function ReportBlocks({
   const tables = blocks.filter((block) => block.type === 'table');
   const images = blocks.filter((block) => block.type === 'image');
   const notes = uniqueLines(limitations);
+  const [showAllNotes, setShowAllNotes] = useState(false);
+  const shownNotes = showAllNotes ? notes : notes.slice(0, VISIBLE_NOTES);
 
   return (
     <View>
@@ -56,20 +64,35 @@ export function ReportBlocks({
         <DataTable key={`table-${index}`} headers={block.headers ?? []} rows={block.rows ?? []} />
       ))}
       {images.map((block, index) =>
-        block.url ? (
-          <View key={`image-${index}`}>
-            <Image source={{ uri: block.url }} style={styles.image} />
-            {block.caption || block.source ? (
-              <Text style={styles.note}>{[block.caption, block.source].filter(Boolean).join(' — ')}</Text>
+        block.url ? <AnswerImage key={`image-${index}`} block={block} t={t} /> : null,
+      )}
+      {notes.length > 0 ? (
+        <View style={styles.notes}>
+          <View style={styles.notesHead}>
+            <Ionicons name="information-circle-outline" size={18} color={theme.colors.warning} />
+            <Text accessibilityRole="header" style={styles.notesTitle}>{t('askNotes', 'Please note')}</Text>
+            {notes.length > VISIBLE_NOTES ? (
+              <Pressable
+                onPress={() => setShowAllNotes((value) => !value)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAllNotes }}
+                style={styles.notesToggle}
+              >
+                <Text style={styles.notesToggleText}>
+                  {showAllNotes ? t('askNotesLess') : t('askNotesMore').replace('{count}', String(notes.length - VISIBLE_NOTES))}
+                </Text>
+              </Pressable>
             ) : null}
           </View>
-        ) : null
-      )}
-      {notes.map((line) => (
-        <Text key={line} style={styles.limitation}>
-          {line}
-        </Text>
-      ))}
+          {shownNotes.map((line) => (
+            <View key={line} style={styles.noteRow}>
+              <View style={styles.noteMark} />
+              <Text style={styles.noteText}>{line}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
       {evidence.map((block, index) => (
         <EvidenceCard
           key={`evidence-${index}`}
@@ -113,6 +136,94 @@ function DataTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
         ))}
       </View>
     </ScrollView>
+  );
+}
+
+/**
+ * A picture from the answer, shown whole in its own proportions. Tap opens it full screen; a picture
+ * that does not load says so and offers the address instead of leaving an empty grey box.
+ */
+function AnswerImage({ block, t }: { block: ReportBlock; t: Translate }) {
+  const [width, setWidth] = useState(0);
+  const [ratio, setRatio] = useState<number>();
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const safeUrl = safeHttpUrl(block.url);
+  const caption = block.caption ?? '';
+  const source = block.source ?? '';
+  const line = [caption, source].filter(Boolean).join(' — ');
+  if (!safeUrl) return null;
+
+  if (failed) {
+    return (
+      <View style={styles.imageFallback}>
+        <Ionicons name="image-outline" size={20} color={theme.colors.sonicSilver} />
+        <Text style={styles.note}>{[t('askImageUnavailable'), caption].filter(Boolean).join(' ')}</Text>
+        <Pressable onPress={() => Linking.openURL(safeUrl).catch(() => {})} hitSlop={8} accessibilityRole="link" style={styles.sourceLink}>
+          <Text style={styles.sourceLinkText}>{t('askOpenInBrowser')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  // Until the picture has loaded its shape is unknown; a medium box with "contain" never crops it.
+  const height = ratio && width ? Math.min(Math.max(width * ratio, 160), 400) : 220;
+  return (
+    <View style={styles.imageBlock} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="imagebutton"
+        accessibilityLabel={`${t('askTapToEnlarge')}. ${line}`}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <Image
+          source={{ uri: safeUrl }}
+          style={[styles.image, { height }]}
+          resizeMode="contain"
+          onLoad={(event) => {
+            const loaded = event.nativeEvent.source;
+            if (loaded?.width && loaded?.height) setRatio(loaded.height / loaded.width);
+          }}
+          onError={() => setFailed(true)}
+        />
+      </Pressable>
+      {line ? (
+        <View style={styles.imageCaption}>
+          <Ionicons name="expand-outline" size={16} color={theme.colors.leafGreen} />
+          <Text style={styles.note}>{line}</Text>
+        </View>
+      ) : null}
+      <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpen(false)}>
+        <PictureViewer uri={safeUrl} line={line} onClose={() => setOpen(false)} t={t} />
+      </Modal>
+    </View>
+  );
+}
+
+/**
+ * A picture as large as the screen allows, with its caption under it. Tapping the picture closes it;
+ * the browser link is there for pinch-zoom. Used for answer pictures and for the farmer's own photo.
+ */
+export function PictureViewer({ uri, line, onClose, t }: { uri: string; line: string; onClose: () => void; t: Translate }) {
+  return (
+    <View style={styles.viewer}>
+      <Pressable style={styles.viewerStage} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('askClose')}>
+        <Image source={{ uri }} style={styles.viewerImage} resizeMode="contain" />
+      </Pressable>
+      <View style={styles.viewerBar}>
+        {line ? <Text style={styles.viewerCaption} numberOfLines={3}>{line}</Text> : null}
+        <View style={styles.viewerActions}>
+          <Pressable onPress={() => Linking.openURL(uri).catch(() => {})} hitSlop={8} accessibilityRole="link" style={styles.viewerAction}>
+            <Ionicons name="open-outline" size={18} color={theme.colors.cultured} />
+            <Text style={styles.viewerActionText}>{t('askOpenInBrowser')}</Text>
+          </Pressable>
+          <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('askClose')} style={styles.viewerAction}>
+            <Ionicons name="close" size={20} color={theme.colors.cultured} />
+            <Text style={styles.viewerActionText}>{t('askClose')}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -164,8 +275,11 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
     marginTop: theme.spacing.md,
   },
+  // Two tiles to a row; a long Sinhala or Tamil value wraps inside its own tile.
   metric: {
-    minWidth: 108,
+    flexGrow: 1,
+    flexBasis: '44%',
+    minWidth: 140,
     backgroundColor: theme.colors.cultured,
     borderRadius: theme.radii.sm,
     padding: theme.spacing.sm,
@@ -177,9 +291,9 @@ const styles = StyleSheet.create({
     color: theme.colors.sonicSilver,
   },
   metricValue: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.md,
-    lineHeight: 26,
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 24,
     color: theme.colors.eerieBlack,
   },
   table: {
@@ -206,26 +320,85 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: theme.colors.onyx,
   },
+  imageBlock: {
+    marginTop: theme.spacing.sm,
+  },
   image: {
     width: '100%',
-    height: 160,
     borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.cultured,
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  imageCaption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+    marginTop: theme.spacing.xs,
+  },
+  imageFallback: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing.sm,
     marginTop: theme.spacing.sm,
+    padding: theme.spacing.sm,
+    borderRadius: theme.radii.md,
     backgroundColor: theme.colors.cultured,
   },
   note: {
-    marginTop: theme.spacing.xs,
+    flex: 1,
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.xs,
     lineHeight: 20,
     color: theme.colors.sonicSilver,
   },
-  limitation: {
-    marginTop: theme.spacing.sm,
-    fontFamily: theme.fontFamily.medium,
+  notes: {
+    marginTop: theme.spacing.md,
+    paddingTop: theme.spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  notesHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  notesTitle: {
+    flex: 1,
+    fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.sm,
     lineHeight: 24,
-    color: theme.colors.warning,
+    color: theme.colors.onyx,
+  },
+  notesToggle: {
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  notesToggleText: {
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.leafGreen,
+  },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: theme.spacing.sm,
+    marginTop: theme.spacing.sm,
+  },
+  // The warning colour marks the group once; the lines themselves stay easy to read.
+  noteMark: {
+    width: 3,
+    borderRadius: 2,
+    backgroundColor: theme.colors.warning,
+  },
+  noteText: {
+    flex: 1,
+    fontFamily: theme.fontFamily.regular,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 24,
+    color: theme.colors.onyx,
   },
   evidence: {
     marginTop: theme.spacing.sm,
@@ -256,5 +429,48 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.sm,
     color: theme.colors.leafGreen,
+  },
+  viewer: {
+    flex: 1,
+    backgroundColor: theme.colors.forestShade,
+  },
+  // The picture takes the room above its caption; the caption never lies over the picture.
+  viewerStage: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.xs,
+    paddingTop: theme.spacing.xl,
+  },
+  viewerImage: {
+    width: '100%',
+    flex: 1,
+  },
+  viewerBar: {
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.md,
+    paddingBottom: theme.spacing.xl,
+    gap: theme.spacing.sm,
+  },
+  viewerCaption: {
+    fontFamily: theme.fontFamily.regular,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 24,
+    color: theme.colors.paper,
+  },
+  viewerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.lg,
+  },
+  viewerAction: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.xs,
+  },
+  viewerActionText: {
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.cultured,
   },
 });

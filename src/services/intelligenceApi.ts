@@ -1,5 +1,5 @@
 import { supabase } from '../utils/supabase';
-import type { AskContext, IntelligenceApiResult, QueryResult } from '../types/intelligence';
+import type { AskContext, IntelligenceApiResult, QueryResult, StructuredResponse } from '../types/intelligence';
 
 // EXPO_PUBLIC_* vars are inlined by Metro at build time (see .env.example).
 // Never hardcode localhost or a production host here — the base URL must come from env so
@@ -184,20 +184,36 @@ export async function query(input: AskQuestionInput): Promise<IntelligenceApiRes
 export interface CropPhotoAnalysis {
   requestId?: string;
   isPlantPhoto: boolean;
-  findings: { name: string; visible_evidence: string[] }[];
+  findings: { name: string; visible_evidence: string[]; category?: string; confidence?: number }[];
   imageQualityNote: string;
   safeImmediateActions: string[];
   clarificationQuestions?: string[];
   officialGuidance: { title?: string; url: string; sourceOrganization?: string; excerpt: string }[];
+  guidanceStatus?: 'found' | 'no_relevant_official_guidance';
   disclaimer: string;
+  /** The research agent's answer, or its question with tap options, when `research` was asked for. */
+  response?: StructuredResponse;
+  /** The case the agent opened; send it with the next question so the photo is remembered. */
+  sessionId?: string;
+  intent?: string;
+  /** Said when the fuller answer could not be prepared and only the photo check is available. */
+  researchNote?: string;
 }
 
+/**
+ * Reads one crop or field photo. With `research` the backend then continues into the research agent,
+ * which asks for what is still missing and answers from the official crop guide. Without it, or when
+ * the photo is not a plant, the response holds the photo check alone.
+ */
 export function analyzeCropPhoto(input: {
   imageBase64: string;
   mimeType: string;
   crop?: string;
   notes?: string;
   language: 'en' | 'si' | 'ta';
+  research?: boolean;
+  runId?: string;
+  sessionId?: string;
 }): Promise<IntelligenceApiResult<CropPhotoAnalysis>> {
   return callIntelligenceApi('/api/ai/vision/crop', input);
 }

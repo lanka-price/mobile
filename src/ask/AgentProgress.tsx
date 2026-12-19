@@ -1,22 +1,7 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { theme } from '../theme/theme';
-import { phaseForStep, type StepLike } from './progress';
-
-const PHASE_KEY = {
-  understanding: 'phaseUnderstanding',
-  researching: 'phaseResearching',
-  checking: 'phaseChecking',
-  answering: 'phaseAnswering',
-} as const;
-
-function activityLabel(type: string) {
-  if (type === 'get_current_price') return 'askCheckingMarket';
-  if (type.startsWith('compare') || type === 'get_market_statistics') return 'askComparingPrices';
-  if (type === 'get_weather_data') return 'askCheckingWeather';
-  if (type === 'inspect_source' || type === 'inspect_document') return 'askReadingSource';
-  return PHASE_KEY[phaseForStep(type)];
-}
+import { activityLabelKey, type StepLike } from './progress';
 
 export default function AgentProgress({
   steps,
@@ -37,7 +22,7 @@ export default function AgentProgress({
       {active ? (
         <View style={styles.active} accessibilityLiveRegion="polite">
           <ActivityIndicator color={theme.colors.leafGreen} />
-          <Text style={[styles.line, styles.running]}>{current ? t(activityLabel(current.type)) : t('phaseWaiting')}</Text>
+          <Text style={[styles.line, styles.running]}>{current ? t(activityLabelKey(current.type)) : t('phaseWaiting')}</Text>
         </View>
       ) : null}
       {history.length > 0 ? (
@@ -47,7 +32,7 @@ export default function AgentProgress({
       ) : null}
       {expanded ? history.map((step, index) => {
         const label = step.status === 'complete' ? 'askActivityComplete' : step.status === 'failed' ? 'askActivityFailed' : 'askActivitySkipped';
-        return <Text key={index} style={[styles.line, step.status === 'failed' && styles.failed]}>{t(activityLabel(step.type))} · {t(label)}</Text>;
+        return <Text key={index} style={[styles.line, step.status === 'failed' && styles.failed]}>{t(activityLabelKey(step.type))} · {t(label)}</Text>;
       }) : null}
     </View>
   );
