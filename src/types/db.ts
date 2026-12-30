@@ -30,8 +30,6 @@ export type Price = {
   price_avg: number;
   unit?: string | null;
   source_pdf: string | null;
-  price_change_delta?: number | null;
-  previous_week_average?: number | null;
 };
 
 export type PriceWithRelations = Price & {
@@ -132,6 +130,11 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      market_board: { Args: { p_market_id: number; p_price_type?: string }; Returns: Price[] };
+      active_markets: {
+        Args: { p_since: string; p_commodity_id?: number; p_price_type?: string };
+        Returns: { market_id: number }[];
+      };
       register_push_token: { Args: { device_token: string; device_platform: string }; Returns: undefined };
     };
     Enums: Record<string, never>;
