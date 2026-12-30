@@ -36,5 +36,6 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.md,
     marginTop: theme.spacing.xs,
+    textAlign: 'center',
   },
 });

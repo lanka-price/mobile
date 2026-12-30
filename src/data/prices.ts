@@ -34,16 +34,6 @@ async function rowsOf<T>(result: { data: T[] | null; error: { message: string } 
   return result.data ?? [];
 }
 
-/** Produce categories shown on Home / Prices / Season. Fish-only markets are excluded. */
-export const PRODUCE_CATEGORIES = [
-  'Vegetables',
-  'Fruits',
-  'Rice',
-  'Pulses & Condiments',
-  'Coconuts & Eggs',
-  'Other',
-] as const;
-
 export async function fetchMarkets(): Promise<Market[]> {
   return rowsOf(await supabase.from('market').select('id, name').order('name'));
 }
@@ -53,32 +43,12 @@ export async function fetchMarkets(): Promise<Market[]> {
  * Fish-only markets (and empty markets) are omitted so the selector never opens onto "no data".
  */
 export async function fetchActiveProduceMarkets(days = 21): Promise<Market[]> {
-  const [markets, commodities] = await Promise.all([fetchMarkets(), fetchCommodities()]);
-  const produceIds = commodities
-    .filter((commodity) => {
-      const category = commodity.category?.trim() || 'Other';
-      return category !== 'Fish' && (PRODUCE_CATEGORIES as readonly string[]).includes(category);
-    })
-    .map((commodity) => commodity.id);
-  if (produceIds.length === 0 || markets.length === 0) return markets;
-
   const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
-  const active = new Set<number>();
-  // Query in chunks — PostgREST `in` filters stay under URL limits.
-  const chunkSize = 80;
-  for (let i = 0; i < produceIds.length; i += chunkSize) {
-    const chunk = produceIds.slice(i, i + chunkSize);
-    const rows = await rowsOf(
-      await supabase
-        .from('price')
-        .select('market_id')
-        .eq('price_type', 'wholesale')
-        .gte('date', since)
-        .in('commodity_id', chunk)
-        .limit(4000)
-    );
-    for (const row of rows) active.add(row.market_id);
-  }
+  const [markets, activeRows] = await Promise.all([
+    fetchMarkets(),
+    supabase.rpc('active_markets', { p_since: since }).then((result) => rowsOf(result)),
+  ]);
+  const active = new Set(activeRows.map((row) => row.market_id));
   const filtered = markets.filter((market) => active.has(market.id));
   return filtered.length > 0 ? filtered : markets;
 }
@@ -88,13 +58,7 @@ export async function fetchMarketsForCommodity(commodityId: number, days = 90): 
   const markets = await fetchMarkets();
   const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
   const rows = await rowsOf(
-    await supabase
-      .from('price')
-      .select('market_id')
-      .eq('price_type', 'wholesale')
-      .eq('commodity_id', commodityId)
-      .gte('date', since)
-      .limit(4000)
+    await supabase.rpc('active_markets', { p_since: since, p_commodity_id: commodityId })
   );
   const active = new Set(rows.map((row) => row.market_id));
   return markets.filter((market) => active.has(market.id));
@@ -124,44 +88,16 @@ export function preferredMarket(markets: Market[], savedId: number | null): Mark
 }
 
 export async function fetchBoard(marketId: number): Promise<{ date: string | null; quotes: Quote[] }> {
-  const commodities = await fetchCommodities();
+  // One request: the market's latest published day and the day before it.
+  const [commodities, boardRows] = await Promise.all([
+    fetchCommodities(),
+    supabase.rpc('market_board', { p_market_id: marketId }).then((result) => rowsOf(result)),
+  ]);
   const byId = new Map(commodities.map((commodity) => [commodity.id, commodity]));
-
-  const latestRows = await rowsOf(
-    await supabase
-      .from('price')
-      .select('date')
-      .eq('market_id', marketId)
-      .eq('price_type', 'wholesale')
-      .order('date', { ascending: false })
-      .limit(1)
-  );
-  const date = latestRows[0]?.date ?? null;
+  const date = boardRows.reduce<string | null>((latest, row) => (latest && latest > row.date ? latest : row.date), null);
   if (!date) return { date: null, quotes: [] };
-
-  const rows = await rowsOf(await supabase.from('price').select('*').eq('market_id', marketId).eq('price_type', 'wholesale').eq('date', date));
-
-  const previousDayRows = await rowsOf(
-    await supabase
-      .from('price')
-      .select('date')
-      .eq('market_id', marketId)
-      .eq('price_type', 'wholesale')
-      .lt('date', date)
-      .order('date', { ascending: false })
-      .limit(1)
-  );
-  const previousDay = previousDayRows[0] ?? null;
-
-  const previousRows = previousDay?.date
-    ? await rowsOf(
-      await supabase
-        .from('price')
-        .select('*')
-        .eq('market_id', marketId)
-        .eq('price_type', 'wholesale')
-        .eq('date', previousDay.date)
-    ) : [];
+  const rows = boardRows.filter((row) => row.date === date);
+  const previousRows = boardRows.filter((row) => row.date !== date);
 
   const quotes: Quote[] = [];
   const seenIds = new Set<number>();

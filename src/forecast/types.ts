@@ -10,6 +10,21 @@ export type ForecastSourceKind = 'option_e_supabase' | 'legacy_supabase';
 
 export type ForecastFreshnessState = 'FRESH' | 'AGING' | 'STALE' | 'MISSING_FORECAST';
 
+/** One fact the model used; `effect` is how many percent it moved the forecast. Written by backend/ml/forecasting/explain.py. */
+export type ForecastReason = { code: string; effect: number; value?: number; days?: number; place?: string };
+export type ForecastExplanation = {
+  today: number;
+  change: number;
+  advice: 'sell' | 'wait' | 'none';
+  /** Share of past forecasts of this size after which the price rose or fell by more than 2%. */
+  rose: number;
+  fell: number;
+  cases: number;
+  /** Mean test error in percent for this crop and market. */
+  error: number | null;
+  reasons: ForecastReason[];
+};
+
 /** Canonical, source-agnostic forecast point the UI renders. */
 export type Forecast = {
   forecastId: string | null;
@@ -27,6 +42,7 @@ export type Forecast = {
   validationStatus: string | null;
   reliabilityClass: string | null;
   routingReason: string | null;
+  explanation: ForecastExplanation | null;
   freshnessStatus: ForecastFreshnessState;
   source: ForecastSourceKind;
   createdAt: string | null;

@@ -16,12 +16,16 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.lankalk.price",
       "googleServicesFile": "./GoogleService-Info.plist",
-      "entitlements": { "aps-environment": "production" },
+      "entitlements": {
+        "aps-environment": "production"
+      },
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
         },
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -49,7 +53,7 @@
         {
           "photosPermission": "Choose a crop or field photo to share with Lanka Price.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Lanka Price uses the microphone so you can speak a question."
         }
       ],
       "./plugins/withFirebaseMessagingColorFix.js",
@@ -57,7 +61,14 @@
       "expo-image",
       "expo-status-bar",
       "@react-native-firebase/app",
-      ["@react-native-firebase/analytics", { "ios": { "withoutAdIdSupport": true } }],
+      [
+        "@react-native-firebase/analytics",
+        {
+          "ios": {
+            "withoutAdIdSupport": true
+          }
+        }
+      ],
       "@react-native-firebase/messaging",
       [
         "expo-splash-screen",
@@ -81,7 +92,15 @@
           "android": {
             "usesCleartextTraffic": true
           },
-          "ios": { "useFrameworks": "dynamic" }
+          "ios": {
+            "useFrameworks": "dynamic"
+          }
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Lanka Price uses the microphone so you can speak a question."
         }
       ]
     ],

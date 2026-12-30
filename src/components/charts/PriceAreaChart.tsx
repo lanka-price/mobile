@@ -1,12 +1,12 @@
 import React, { useId, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../theme/theme';
 import { displayUnit, formatFullDate, formatQuotedPrice } from '../../utils/format';
 import { useI18n } from '../../i18n/I18nContext';
 import type { Forecast } from '../../forecast/types';
-import { axisDates, dayNumber, definedRuns, priceScale, type ChartPoint } from './chartGeometry';
+import { axisDates, dayNumber, definedRuns, priceScale, spreadLabels, type ChartPoint } from './chartGeometry';
 
 export type { ChartPoint } from './chartGeometry';
 export type ChartSeries = {
@@ -28,6 +28,10 @@ type Props = {
   unit?: string | null;
   showCoverage?: boolean;
   yearView?: boolean;
+  /** Full screen: no cards or buttons; the prices are written on the chart itself. */
+  full?: boolean;
+  /** The page drew itself sideways because the screen did not turn. */
+  turned?: boolean;
 };
 
 const SERIES_COLORS = [
@@ -35,64 +39,140 @@ const SERIES_COLORS = [
   '#3D5A80', '#8B5E3C', '#2A9D8F', '#6D597A',
 ];
 const FORECAST_COLOR = '#9B570D';
-const AXIS_LEFT = 48;
-const AXIS_RIGHT = 19;
+const WEEK_SHARE = 0.36; // a week beside a year of prices would be too thin to read, so it gets its own part of the chart
+const MAX_TEXT = 1.3; // axis text follows the phone's text size up to here; the space for it grows with it
+const DIGIT = 8.4;
+export const dateAxisHeight = (fontScale: number) => 24 * Math.min(fontScale, MAX_TEXT);
 const isPrice = (value: number | null | undefined): value is number => value != null && Number.isFinite(value);
 const validDate = (date?: string | null): date is string => Boolean(date && /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(dayNumber(date)));
 
 export default function PriceAreaChart({
-  items, series, forecasts = [], height = 200, color = theme.colors.forest, compact = false, unit, showCoverage = false, yearView = false,
+  items, series, forecasts = [], height = 200, color = theme.colors.forest, compact = false, unit, showCoverage = false, yearView = false, full = false, turned = false,
 }: Props) {
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<string>();
   const gradientId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { t, language } = useI18n();
+  const textScale = Math.min(useWindowDimensions().fontScale, MAX_TEXT);
 
   const lines = series?.length ? series : [{ id: 'recorded', label: t('recordedPricesOnly'), color, items: items ?? [] }];
   const recorded = lines.flatMap((line) => line.items).filter((point) => validDate(point.date) && isPrice(point.value));
   if (recorded.length === 0) return null;
 
-  const next = forecasts.filter((point) => validDate(point.targetDate) && isPrice(point.predictedPrice));
-  const dates = [...new Set([...recorded.map((point) => point.date!), ...next.map((point) => point.targetDate!)])].sort();
   const latest = recorded.reduce((best, point) => point.date! >= best.date! ? point : best);
+  const week = forecasts.find((point) => validDate(point.targetDate) && point.targetDate > latest.date! && [point.predictedLow, point.predictedPrice, point.predictedHigh].every(isPrice));
+  const levels = week ? [
+    { id: 'forecastHighest', label: t('forecastHighest'), color: theme.colors.positive, value: week.predictedHigh! },
+    { id: 'forecastAverage', label: t('forecastAverage'), color: FORECAST_COLOR, value: week.predictedPrice! },
+    { id: 'forecastLowest', label: t('forecastLowest'), color: theme.colors.negative, value: week.predictedLow! },
+  ] : [];
+  const dates = [...new Set(recorded.map((point) => point.date!))].sort();
   const earliest = dates[0];
-  const includeYear = yearView || earliest.slice(0, 4) !== dates.at(-1)!.slice(0, 4);
-  const dateLabelWidth = includeYear ? 72 : 52;
   const selection = selected && dates.includes(selected) ? selected : latest.date!;
   const focus = dates.indexOf(selection);
-  const focusForecast = next.find((point) => point.targetDate === selection);
-  const shown = focusForecast
-    ? [{ id: 'forecast', label: t('chartPublishedForecast'), color: FORECAST_COLOR, value: focusForecast.predictedPrice }]
-    : lines.flatMap((line) => {
-      const value = line.items.find((point) => point.date === selection)?.value;
-      return isPrice(value) ? [{ id: line.id, label: line.label, color: line.color, value }] : [];
-    });
+  const shown = lines.flatMap((line) => {
+    const value = line.items.find((point) => point.date === selection)?.value;
+    return isPrice(value) ? [{ id: line.id, label: line.label, color: line.color, value }] : [];
+  });
 
-  const values = [
-    ...recorded.map((point) => point.value!),
-    ...next.flatMap((point) => [point.predictedLow, point.predictedPrice, point.predictedHigh].filter(isPrice)),
-  ];
-  const { low, high, ticks } = priceScale(values);
-  const top = 12;
-  const bottom = height - 10;
-  const plotWidth = Math.max(1, width - AXIS_LEFT - AXIS_RIGHT);
-  const first = dayNumber(dates[0]);
-  const last = dayNumber(dates.at(-1)!);
-  const x = (date: string) => AXIS_LEFT + (first === last ? plotWidth / 2 : (dayNumber(date) - first) * plotWidth / (last - first));
+  const { low, high, ticks: allTicks } = priceScale([...recorded.map((point) => point.value!), ...levels.map((level) => level.value)]);
+  const ticks = allTicks.length > 6 ? allTicks.filter((_, index) => index % 2 === 0) : allTicks;
+  const number = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 1 });
+  const whole = (value: number) => number.format(Math.round(value));
+  // The side columns are as wide as the longest number in them, so no digit is cut.
+  const room = (labels: string[]) => Math.max(...labels.map((label) => label.length)) * DIGIT * textScale;
+  const axisLeft = Math.ceil(room(ticks.map((tick) => number.format(tick)))) + 10;
+  const percent = (value: number) => {
+    const change = Math.round(100 * (value / latest.value! - 1));
+    return `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change)}%`;
+  };
+  const pillWidth = week ? Math.max(full ? 104 * textScale : 0, Math.ceil(room(levels.map((level) => full ? `${whole(level.value)}  ${percent(level.value)}` : whole(level.value)))) + 16) : 0;
+  const axisRight = week ? pillWidth + 10 : 16;
+  const top = full ? 34 * textScale : 14;
+  const bottom = height - 12;
+  const plotWidth = Math.max(1, width - axisLeft - axisRight);
+  const weekWidth = week ? plotWidth * (full ? 0.3 : WEEK_SHARE) : 0;
+  const pastWidth = plotWidth - weekWidth;
+  const weekStart = axisLeft + pastWidth;
+  const weekEnd = weekStart + weekWidth;
+  const first = dayNumber(earliest);
+  const last = dayNumber(latest.date!);
+  const x = (date: string) => axisLeft + (first === last ? (week ? pastWidth : plotWidth / 2) : (dayNumber(date) - first) * pastWidth / (last - first));
   const y = (value: number) => bottom - (value - low) * (bottom - top) / (high - low);
   const plotLine = (points: { date: string; value: number }[]) => points.map(({ date, value }, i) => `${i ? 'L' : 'M'} ${x(date)} ${y(value)}`).join(' ');
-  const dateTicks = axisDates(dates, plotWidth);
-  const firstForecast = next[0]?.targetDate;
-  const forecastStart = firstForecast ? (x(firstForecast) + x(latest.date!)) / 2 : undefined;
-  const formatTick = new Intl.NumberFormat('en-LK', { maximumFractionDigits: 1 });
-  const runBounds = definedRuns(next, (point) => isPrice(point.predictedLow) && isPrice(point.predictedHigh));
+  const pillHeight = (full ? 40 : 22) * textScale;
+  const pillMiddle = spreadLabels(levels.map((level) => y(level.value)), pillHeight + 3, top - 14 + pillHeight / 2, height - pillHeight / 2);
+
+  const includeYear = yearView || earliest.slice(0, 4) !== latest.date!.slice(0, 4);
+  const dateWidth = (includeYear ? 74 : 60) * textScale;
+  const dateLeft = (at: number) => Math.max(0, Math.min(width - dateWidth, at - dateWidth / 2));
+  const dateText = new Intl.DateTimeFormat(language === 'si' ? 'si-LK' : language === 'ta' ? 'ta-LK' : 'en-GB',
+    { day: 'numeric', month: 'short', ...(includeYear ? { year: '2-digit' } : {}), timeZone: 'UTC' });
+  // The latest date always keeps its label; earlier ones give way when there is no room.
+  const dateTicks = [...axisDates(dates, pastWidth).filter((date) => date !== latest.date), latest.date!].reverse()
+    .reduce<{ date: string; left: number }[]>((kept, date) => {
+      const left = dateLeft(x(date));
+      const limit = kept.length ? kept[kept.length - 1].left : week ? dateLeft(weekEnd) : Infinity;
+      return left + dateWidth <= limit || (!kept.length && !week) ? [...kept, { date, left }] : kept;
+    }, []);
+  if (week) dateTicks.push({ date: week.targetDate!, left: dateLeft(weekEnd) });
+
+  const pick = (event: GestureResponderEvent) => {
+    // Browsers measure a touch on the unturned box.
+    const at = turned && Platform.OS === 'web' ? event.nativeEvent.locationY : event.nativeEvent.locationX;
+    setSelected(dates.reduce((best, date) => Math.abs(x(date) - at) < Math.abs(x(best) - at) ? date : best));
+  };
+
+  const wide = width > 520;
+  const tip = `${formatFullDate(selection, language)}  ·  ${shown.map((entry) => formatQuotedPrice(entry.value, unit)).join('  ')}`;
+  const readout = (
+    <View style={styles.readout}>
+      <View style={styles.readoutCopy} accessibilityLiveRegion="polite">
+        <Text style={styles.readoutDate}>{formatFullDate(selection, language)}</Text>
+        {shown.map((entry) => (
+          <Text key={entry.id} style={[styles.readoutValue, { color: entry.color }]}>
+            {lines.length > 1 ? `${entry.label} · ` : ''}{formatQuotedPrice(entry.value, unit)}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.navigation}>
+        {([-1, 1] as const).map((step) => (
+          <Pressable
+            key={step}
+            accessibilityRole="button"
+            accessibilityLabel={t(step < 0 ? 'chartPreviousDate' : 'chartNextDate')}
+            disabled={!dates[focus + step]}
+            onPress={() => setSelected(dates[focus + step])}
+            style={[styles.arrow, !dates[focus + step] && styles.arrowDisabled]}
+          >
+            <Ionicons name={step < 0 ? 'chevron-back' : 'chevron-forward'} size={17} color={theme.colors.forest} />
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.wrap} onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}>
-      {showCoverage ? (
-        <Text style={styles.caption}>{t('chartRecordedRange')} · {earliest} – {latest.date}</Text>
-      ) : !compact ? <Text style={styles.caption}>{t('chartHistoryCaption')}</Text> : null}
-      {lines.length > 1 || next.length > 0 ? (
+      {!compact && !showCoverage && !full ? <Text style={styles.caption}>{t('chartHistoryCaption')}</Text> : null}
+      {week && !full ? (
+        <>
+          <Text style={styles.weekTitle}>{t('forecastUntil').replace('{date}', formatFullDate(week.targetDate!, language))} · Rs/{displayUnit(unit)}</Text>
+          <View style={styles.levels}>
+            {wide ? readout : null}
+            {levels.map((level) => {
+              return (
+                <View key={level.id} accessible style={[styles.level, wide && styles.levelWide, { borderLeftColor: level.color }]}>
+                  <Text maxFontSizeMultiplier={MAX_TEXT} style={[styles.levelLabel, wide && styles.levelLabelWide]}>{level.label}</Text>
+                  <Text maxFontSizeMultiplier={MAX_TEXT} style={styles.levelPrice}>{whole(level.value)}</Text>
+                  <Text maxFontSizeMultiplier={MAX_TEXT} style={[styles.levelChange, { color: level.color }]}>{percent(level.value)}</Text>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      ) : null}
+      {lines.length > 1 ? (
         <View style={styles.legend}>
           {lines.map((line) => (
             <View key={line.id} style={styles.legendItem}>
@@ -100,43 +180,11 @@ export default function PriceAreaChart({
               <Text style={styles.axis}>{line.label}</Text>
             </View>
           ))}
-          {next.length ? (
-            <View style={styles.legendItem}>
-              <View style={[styles.legendSwatch, styles.forecastSwatch]} />
-              <Text style={styles.axis}>{t('chartPublishedForecast')}</Text>
-            </View>
-          ) : null}
         </View>
       ) : null}
-      <View style={styles.readout}>
-        <View style={styles.readoutCopy} accessibilityLiveRegion="polite">
-          <Text style={styles.readoutDate}>{formatFullDate(selection, language)}</Text>
-          {shown.map((entry) => (
-            <Text key={entry.id} style={[styles.readoutValue, { color: entry.color }]}>
-              {lines.length > 1 || focusForecast ? `${entry.label} · ` : ''}{formatQuotedPrice(entry.value, unit)}
-            </Text>
-          ))}
-          {isPrice(focusForecast?.predictedLow) && isPrice(focusForecast?.predictedHigh) ? (
-            <Text style={styles.axis}>{t('chartForecastRange')} · {formatQuotedPrice(focusForecast.predictedLow, unit)} – {formatQuotedPrice(focusForecast.predictedHigh, unit)}</Text>
-          ) : null}
-        </View>
-        <View style={styles.navigation}>
-          {([-1, 1] as const).map((step) => (
-            <Pressable
-              key={step}
-              accessibilityRole="button"
-              accessibilityLabel={t(step < 0 ? 'chartPreviousDate' : 'chartNextDate')}
-              disabled={!dates[focus + step]}
-              onPress={() => setSelected(dates[focus + step])}
-              style={[styles.arrow, !dates[focus + step] && styles.arrowDisabled]}
-            >
-              <Ionicons name={step < 0 ? 'chevron-back' : 'chevron-forward'} size={17} color={theme.colors.forest} />
-            </Pressable>
-          ))}
-        </View>
-      </View>
-      <Text style={styles.unit}>Rs/{displayUnit(unit)}</Text>
-      {width > AXIS_LEFT + AXIS_RIGHT ? (
+      {full || (wide && week) ? null : readout}
+      {week || full ? null : <Text style={styles.unit}>Rs/{displayUnit(unit)}</Text>}
+      {width > axisLeft + axisRight ? (
         <>
           <View style={{ height }}>
             <Svg width={width} height={height}>
@@ -146,8 +194,7 @@ export default function PriceAreaChart({
                   <Stop offset="1" stopColor={color} stopOpacity={0.025} />
                 </LinearGradient>
               </Defs>
-              {forecastStart != null ? <Rect x={forecastStart} y={top} width={Math.max(0, width - AXIS_RIGHT - forecastStart)} height={bottom - top} fill={FORECAST_COLOR} opacity={0.06} /> : null}
-              {ticks.map((tick) => <Line key={tick} x1={AXIS_LEFT} x2={width - AXIS_RIGHT} y1={y(tick)} y2={y(tick)} stroke={theme.colors.border} strokeWidth={1} />)}
+              {ticks.map((tick) => <Line key={tick} x1={axisLeft} x2={width - axisRight} y1={y(tick)} y2={y(tick)} stroke={theme.colors.border} strokeWidth={1} strokeDasharray={[4, 5]} />)}
               {lines.flatMap((line) => definedRuns(line.items, (point) => validDate(point.date) && isPrice(point.value)).map((run, index) => {
                 const points = run.map((point) => ({ date: point.date!, value: point.value! }));
                 const path = plotLine(points);
@@ -157,43 +204,61 @@ export default function PriceAreaChart({
                   <React.Fragment key={`${line.id}:${index}`}>
                     {lines.length === 1 && points.length > 1 ? <Path d={`${path} L ${x(end.date)} ${bottom} L ${x(start.date)} ${bottom} Z`} fill={`url(#${gradientId})`} /> : null}
                     <Path d={path} stroke={line.color} strokeWidth={2.7} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={line.dashed ? [7, 5] : undefined} fill="none" />
-                    {points.length <= 26 ? points.map((point) => <Circle key={point.date} cx={x(point.date)} cy={y(point.value)} r={3} fill={theme.colors.paper} stroke={line.color} strokeWidth={1.8} />) : null}
+                    {points.length === 1 ? <Circle cx={x(start.date)} cy={y(start.value)} r={3} fill={line.color} /> : null}
                   </React.Fragment>
                 );
               }))}
-              {runBounds.map((run) => {
-                const upper = run.map((point) => ({ date: point.targetDate!, value: point.predictedHigh! }));
-                const lower = [...run].reverse().map((point) => ({ date: point.targetDate!, value: point.predictedLow! }));
-                if (run.length === 1) return <Line key={upper[0].date} x1={x(upper[0].date)} x2={x(upper[0].date)} y1={y(upper[0].value)} y2={y(lower[0].value)} stroke={FORECAST_COLOR} strokeWidth={6} strokeLinecap="round" opacity={0.25} />;
-                return <Path key={upper[0].date} d={`${plotLine(upper)} ${plotLine(lower).replace(/^M/, 'L')} Z`} fill={FORECAST_COLOR} opacity={0.17} />;
-              })}
-              {next.length ? (
+              {week ? (
                 <>
-                  <Path d={plotLine(next.map((point) => ({ date: point.targetDate!, value: point.predictedPrice! })))} stroke={FORECAST_COLOR} strokeWidth={2.5} strokeDasharray={[6, 5]} strokeLinecap="round" fill="none" />
-                  {next.map((point) => <Circle key={point.targetDate!} cx={x(point.targetDate!)} cy={y(point.predictedPrice!)} r={3.5} fill={FORECAST_COLOR} />)}
+                  <Path d={`M ${weekStart} ${y(latest.value!)} L ${weekEnd} ${y(week.predictedHigh!)} L ${weekEnd} ${y(week.predictedLow!)} Z`} fill={FORECAST_COLOR} opacity={0.08} />
+                  {levels.map((level) => (
+                    <React.Fragment key={level.id}>
+                      <Line x1={weekStart} y1={y(latest.value!)} x2={weekEnd} y2={y(level.value)} stroke={level.color} strokeWidth={2.4} strokeDasharray={[8, 6]} strokeLinecap="round" />
+                      <Circle cx={weekEnd} cy={y(level.value)} r={9} fill={level.color} opacity={0.18} />
+                      <Circle cx={weekEnd} cy={y(level.value)} r={5} fill={level.color} />
+                    </React.Fragment>
+                  ))}
                 </>
               ) : null}
               <Line x1={x(selection)} x2={x(selection)} y1={top} y2={bottom} stroke={theme.colors.sonicSilver} strokeWidth={1} strokeDasharray={[3, 4]} opacity={0.65} />
               {shown.map((entry) => <Circle key={entry.id} cx={x(selection)} cy={y(entry.value!)} r={5} fill={entry.color} stroke={theme.colors.paper} strokeWidth={2} />)}
-              {dates.map((date, index) => {
-                const left = index === 0 ? AXIS_LEFT : (x(dates[index - 1]) + x(date)) / 2;
-                const right = index === dates.length - 1 ? width - AXIS_RIGHT : (x(date) + x(dates[index + 1])) / 2;
-                return <Rect key={date} x={left} y={0} width={Math.max(1, right - left)} height={height} fill="transparent" onPress={() => setSelected(date)} />;
-              })}
             </Svg>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {ticks.map((tick) => (
-                <Text key={tick} style={[styles.axis, styles.yTick, { top: y(tick) - 9 }]}>{formatTick.format(tick)}</Text>
+                <Text key={tick} maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={[styles.axis, styles.yTick, { width: axisLeft - 6, top: y(tick) - 9 * textScale }]}>{number.format(tick)}</Text>
+              ))}
+              {full ? (
+                <View style={[styles.strip, { width: week ? weekStart : width }]}>
+                  <Text maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={styles.tip} accessibilityLiveRegion="polite">{tip}</Text>
+                </View>
+              ) : null}
+              {full && week ? (
+                <View style={[styles.strip, { left: weekStart, right: 0, alignItems: 'center' }]}>
+                  <Text maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={styles.zone}>{t('forecastZone')}</Text>
+                </View>
+              ) : null}
+              {levels.map((level, i) => (
+                <View key={level.id} style={[styles.pill, { width: pillWidth, height: pillHeight, top: pillMiddle[i] - pillHeight / 2, backgroundColor: level.color }]}>
+                  {full ? <Text maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={styles.pillLabel}>{level.label}</Text> : null}
+                  <Text maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={styles.pillText}>{whole(level.value)}{full ? `  ${percent(level.value)}` : ''}</Text>
+                </View>
               ))}
             </View>
+            <View
+              style={StyleSheet.absoluteFill}
+              onStartShouldSetResponder={() => true}
+              onResponderGrant={pick}
+              onResponderMove={pick}
+            />
           </View>
-          <View style={styles.dateAxis} accessibilityLabel={dateTicks.map((date) => formatFullDate(date, language)).join(' · ')}>
-            {dateTicks.map((date) => (
-              <Text key={date} style={[styles.axis, styles.dateTick, { width: dateLabelWidth, left: Math.max(0, Math.min(width - dateLabelWidth, x(date) - dateLabelWidth / 2)) }]}>
-                {date.slice(8, 10)}/{date.slice(5, 7)}{includeYear ? `/${date.slice(2, 4)}` : ''}
+          <View style={{ height: dateAxisHeight(textScale) }} accessible accessibilityLabel={dateTicks.map(({ date }) => formatFullDate(date, language)).join(' · ')}>
+            {dateTicks.map(({ date, left }) => (
+              <Text key={date} maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={[styles.axis, styles.dateTick, { width: dateWidth, left }]}>
+                {dateText.format(new Date(`${date}T00:00:00Z`))}
               </Text>
             ))}
           </View>
+          {showCoverage && !week ? <Text style={styles.caption}>{t('chartRecordedRange')} · {formatFullDate(earliest, language)} – {formatFullDate(latest.date!, language)}</Text> : null}
         </>
       ) : null}
     </View>
@@ -208,11 +273,23 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
   legendItem: { flexDirection: 'row', gap: 6, alignItems: 'center' },
   legendSwatch: { height: 3, width: 17, borderRadius: 2 },
-  forecastSwatch: { height: 0, borderBottomWidth: 2, borderColor: FORECAST_COLOR, borderStyle: 'dashed' },
   axis: { fontFamily: theme.fontFamily.medium, fontSize: 13, color: theme.colors.onyx, lineHeight: 17 },
-  yTick: { position: 'absolute', width: AXIS_LEFT - 8, textAlign: 'right' },
-  dateAxis: { height: 24, position: 'relative' },
-  dateTick: { position: 'absolute', textAlign: 'center' },
+  yTick: { position: 'absolute', textAlign: 'right' },
+  pill: { position: 'absolute', right: 0, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  pillText: { fontFamily: theme.fontFamily.semibold, fontSize: 13, lineHeight: 18, color: theme.colors.paper },
+  pillLabel: { fontFamily: theme.fontFamily.medium, fontSize: 11, lineHeight: 16, color: theme.colors.paper },
+  strip: { position: 'absolute', top: 0, left: 0, alignItems: 'flex-start' },
+  tip: { fontFamily: theme.fontFamily.semibold, fontSize: 13, lineHeight: 22, color: theme.colors.forest, backgroundColor: theme.colors.cultured, borderRadius: 7, paddingHorizontal: 10, overflow: 'hidden' },
+  zone: { fontFamily: theme.fontFamily.medium, fontSize: 13, lineHeight: 22, color: FORECAST_COLOR },
+  dateTick: { position: 'absolute', textAlign: 'center', lineHeight: 22 },
+  weekTitle: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.onyx, marginBottom: 6 },
+  levels: { flexDirection: 'row', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
+  level: { flex: 1, borderLeftWidth: 4, borderRadius: theme.radii.sm, backgroundColor: theme.colors.white, paddingVertical: 6, paddingLeft: 8, paddingRight: 4 },
+  levelWide: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: theme.spacing.md, paddingVertical: 2 },
+  levelLabelWide: { width: '100%' },
+  levelLabel: { fontFamily: theme.fontFamily.medium, fontSize: 13, lineHeight: 20, color: theme.colors.onyx },
+  levelPrice: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.md, lineHeight: 27, color: theme.colors.eerieBlack },
+  levelChange: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.xs, lineHeight: 21 },
   unit: { fontFamily: theme.fontFamily.medium, fontSize: 12, color: theme.colors.sonicSilver, marginTop: 6 },
   readout: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, backgroundColor: theme.colors.white, paddingHorizontal: theme.spacing.sm, paddingVertical: 4, borderRadius: theme.radii.sm },
   readoutCopy: { flex: 1 },

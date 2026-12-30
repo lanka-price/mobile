@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import DynamicBanner from './DynamicBanner';
 import PromoDrawer from './PromoDrawer';
+import { useI18n } from '../i18n/I18nContext';
 import { registerForPushNotifications } from './push';
 import {
   bannerSignature,
@@ -26,11 +27,19 @@ export function useEngagement(enablePush = true) {
   const [popup, setPopup] = useState<HomePopupConfig>(EMPTY_POPUP);
   const [showBanner, setShowBanner] = useState(false);
   const [showPopup, setShowPopup] = useState(false);
+  const { t, language } = useI18n();
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      if (enablePush) registerForPushNotifications().catch(() => null);
+      if (enablePush) {
+        registerForPushNotifications(language, {
+          title: t('pushAskTitle'),
+          body: t('pushAskBody'),
+          allow: t('pushAskAllow'),
+          skip: t('pushAskSkip'),
+        }).catch(() => null);
+      }
       const { banner: b, popup: p } = await fetchEngagementConfig();
       if (cancelled) return;
       setBanner(b);
@@ -46,7 +55,7 @@ export function useEngagement(enablePush = true) {
     return () => {
       cancelled = true;
     };
-  }, [enablePush]);
+  }, [enablePush, language, t]);
 
   const onDismissBanner = () => {
     setShowBanner(false);

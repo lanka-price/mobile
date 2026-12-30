@@ -1,3 +1,5 @@
+import type { ForecastExplanation } from '../forecast/types';
+
 // ForecastScreen and DetailScreen read Supabase through this module.
 // 'legacy_supabase' reads the `prediction` table. 'option_e_supabase' reads
 // `forecast_predictions`. 'option_e_api' has no server behind it.
@@ -90,6 +92,7 @@ export async function fetchOptionEForecast(
 
 /** Minimal shape of a `forecast_predictions` row as returned by Supabase (snake_case, matches the live schema exactly). */
 export type ForecastPredictionRow = {
+  explanation?: ForecastExplanation | null;
   forecast_id: string;
   series_id: string;
   commodity_id: number;

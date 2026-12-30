@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Forecast } from '../../forecast/types';
 import { useI18n } from '../../i18n/I18nContext';
 import { formatFullDate } from '../../utils/format';
+import { ForecastWhy } from './ForecastWhy';
 import { theme } from '../../theme/theme';
 
 export function ForecastStatus({ status, rows, onRetry }: {
@@ -19,6 +20,7 @@ export function ForecastStatus({ status, rows, onRetry }: {
       : status === 'unsupported' ? 'chartForecastKgOnly' : 'chartForecastEmpty');
 
   return (
+    <>
     <View style={styles.row} accessibilityLiveRegion="polite">
       <Ionicons name={first ? 'trending-up-outline' : 'information-circle-outline'} color={theme.colors.forest} size={19} />
       <Text style={styles.copy}>{label}</Text>
@@ -28,6 +30,8 @@ export function ForecastStatus({ status, rows, onRetry }: {
         </Pressable>
       ) : null}
     </View>
+    <ForecastWhy rows={rows} />
+    </>
   );
 }
 
