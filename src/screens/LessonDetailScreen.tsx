@@ -8,13 +8,11 @@ import EmptyState from '../components/EmptyState';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
-import { fetchLessonDetail, markLessonRead, readOfflineLesson, saveLessonOffline, type LessonDetail } from '../data/lessons';
+import { fetchLessonDetail, lessonName, markLessonRead, readOfflineLesson, saveLessonOffline, VOICE, type LessonDetail } from '../data/lessons';
 import { safeHttpUrl } from '../utils/links';
 import { youtubeId } from '../ask/youtube';
 import { VideoCard } from '../ask/VideoCard';
 import type { RootStackParamList } from '../navigation/types';
-
-const VOICE: Record<'si' | 'ta' | 'en', string> = { si: 'si-LK', ta: 'ta-LK', en: 'en-US' };
 
 export default function LessonDetailScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'LessonDetail'>>();
@@ -64,19 +62,14 @@ export default function LessonDetailScreen() {
   };
 
   return (
-    <Screen onRefresh={load} refreshing={loading && Boolean(detail)}>
+    <Screen edges={['left', 'right', 'bottom']} showTopBar={false} onRefresh={load} refreshing={loading && Boolean(detail)}>
       {loading && !detail ? (
         <PriceListSkeleton />
       ) : error || !detail ? (
         <EmptyState icon="cloud-offline-outline" title={t('loadFailed')} actionLabel={t('tryAgain')} onActionPress={load} />
       ) : (
         <>
-          <Text style={styles.title}>{detail.title}</Text>
-          {detail.grade ? (
-            <Text style={styles.meta}>{t('learnGrade')} {detail.grade} · {t('learnChapter')} {detail.chapter}</Text>
-          ) : (
-            <Text style={styles.meta}>{t(detail.level === 'advanced' ? 'learnAdvanced' : 'learnBasic')}</Text>
-          )}
+          <Text style={styles.title}>{lessonName(detail, language)}</Text>
           {offline ? <Text style={styles.offline}>{t('learnOffline')}</Text> : null}
           <Pressable
             style={styles.save}
@@ -98,7 +91,7 @@ export default function LessonDetailScreen() {
                   accessibilityState={{ expanded }}
                   style={styles.chunkHead}
                 >
-                  <Text style={styles.chunkTitle}>{t('learnSection')} {index + 1}</Text>
+                  <Text style={styles.chunkTitle} numberOfLines={2}>{expanded ? `${index + 1}` : chunk.content.replace(/\s+/g, ' ').slice(0, 90)}</Text>
                   <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={theme.colors.forest} />
                 </Pressable>
                 {expanded ? (
@@ -115,7 +108,7 @@ export default function LessonDetailScreen() {
                         </Pressable>
                       ) : null}
                     </View>
-                    {video ? <VideoCard video={{ url: chunk.source_url, title: detail.title }} t={t} /> : null}
+                    {video ? <VideoCard video={{ url: chunk.source_url, title: lessonName(detail, language) }} t={t} /> : null}
                   </>
                 ) : null}
               </View>
@@ -129,7 +122,6 @@ export default function LessonDetailScreen() {
 
 const styles = StyleSheet.create({
   title: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.lg, color: theme.colors.eerieBlack },
-  meta: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.sm, color: theme.colors.sonicSilver, marginTop: theme.spacing.xs, marginBottom: theme.spacing.md },
   offline: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.sm, color: theme.colors.warning, marginBottom: theme.spacing.sm },
   save: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: 44, marginBottom: theme.spacing.md },
   saveText: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, color: theme.colors.forest },
@@ -142,7 +134,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.md,
   },
   chunkHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
-  chunkTitle: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.sm, color: theme.colors.forest },
+  chunkTitle: { flex: 1, lineHeight: 26, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.sm, color: theme.colors.forest },
   body: { fontFamily: theme.fontFamily.regular, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack, marginTop: theme.spacing.sm },
   actions: { flexDirection: 'row', gap: theme.spacing.md, marginTop: theme.spacing.sm },
   action: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.xs, minHeight: 44 },

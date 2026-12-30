@@ -34,7 +34,7 @@ export type RootStackParamList = {
     quotes: Quote[];
   };
   LessonDetail: { id: string; title: string };
-  CropLessons: { crop: string };
+  FieldCase: { id: string };
   NewsDetail: { item: AgriNewsItem };
   AskAboutPrice: {
     mode?: 'crop';

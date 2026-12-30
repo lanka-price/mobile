@@ -11,7 +11,7 @@ import PricesScreen from '../screens/PricesScreen';
 import SeasonScreen from '../screens/SeasonScreen';
 import NewsScreen from '../screens/NewsScreen';
 import LearnScreen from '../screens/LearnScreen';
-import CropLessonsScreen from '../screens/CropLessonsScreen';
+import FieldCaseScreen from '../screens/FieldCaseScreen';
 import LessonDetailScreen from '../screens/LessonDetailScreen';
 import NewsDetailScreen from '../screens/NewsDetailScreen';
 import DetailScreen from '../screens/DetailScreen';
@@ -30,7 +30,7 @@ type IoniconName = ComponentProps<typeof Ionicons>['name'];
 const TAB_ICONS: Record<keyof MainTabParamList, { outline: IoniconName; filled: IoniconName; labelKey: string }> = {
   Home: { outline: 'home-outline', filled: 'home', labelKey: 'homeTab' },
   Prices: { outline: 'pricetags-outline', filled: 'pricetags', labelKey: 'pricesTab' },
-  Learn: { outline: 'book-outline', filled: 'book', labelKey: 'learnTab' },
+  Learn: { outline: 'bulb-outline', filled: 'bulb', labelKey: 'learnTab' },
   Season: { outline: 'leaf-outline', filled: 'leaf', labelKey: 'seasonTab' },
   News: { outline: 'newspaper-outline', filled: 'newspaper', labelKey: 'newsTab' },
 };
@@ -95,11 +95,11 @@ function StackNavigation() {
         })}
       />
       <Stack.Screen
-        name="CropLessons"
-        component={CropLessonsScreen}
+        name="FieldCase"
+        component={FieldCaseScreen}
         options={{
           headerShown: true,
-          title: t('learnByCrop'),
+          title: t('learnTitle'),
           headerTitleStyle: styles.headerTitle,
           headerStyle: styles.header,
           headerTintColor: theme.colors.eerieBlack,
