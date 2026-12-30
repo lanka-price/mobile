@@ -7,7 +7,10 @@ import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeMarketName } from '../i18n/marketNames';
-import { analyzeCropPhoto, query, watchAgentTasks, type AgentStep, type CropPhotoAnalysis } from '../services/intelligenceApi';
+import { analyzeCropPhoto, query, transcribeSpeech, watchAgentTasks, type AgentStep, type CropPhotoAnalysis } from '../services/intelligenceApi';
+import { flags } from '../config/flags';
+import { File } from 'expo-file-system';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { formatFullDate, formatQuotedPrice } from '../utils/format';
 import { buildAskPayload } from '../ask/payload';
 import AgentProgress from '../ask/AgentProgress';
@@ -108,6 +111,8 @@ export default function AskAboutPriceScreen() {
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const pending = useRef(false);
 
+  const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+  const [recording, setRecording] = useState(false);
   const [question, setQuestion] = useState('');
   const [photo, setPhoto] = useState<{ uri: string; imageBase64: string; mimeType: string }>();
   const [photoError, setPhotoError] = useState(false);
@@ -364,6 +369,42 @@ export default function AskAboutPriceScreen() {
           <Pressable onPress={choosePhoto} disabled={busy} accessibilityRole="button" accessibilityLabel={t('askPhoto')} style={styles.photoButton}>
             <Ionicons name="image-outline" size={22} color={theme.colors.forest} />
           </Pressable>
+          {flags.stt ? (
+            <Pressable
+              onPress={async () => {
+                if (busy) return;
+                try {
+                  if (!recording) {
+                    const permission = await AudioModule.requestRecordingPermissionsAsync();
+                    if (!permission.granted) return;
+                    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+                    await recorder.prepareToRecordAsync();
+                    recorder.record();
+                    setRecording(true);
+                    return;
+                  }
+                  await recorder.stop();
+                  setRecording(false);
+                  const uri = recorder.uri;
+                  if (!uri) return;
+                  const bytes = new Uint8Array(await new File(uri).arrayBuffer());
+                  let binary = '';
+                  for (const value of bytes) binary += String.fromCharCode(value);
+                  const audioBase64 = btoa(binary);
+                  const result = await transcribeSpeech({ audioBase64, mimeType: 'audio/mp4', language });
+                  if (result.ok && result.data.text.trim()) setQuestion(result.data.text.trim());
+                } catch {
+                  setRecording(false);
+                }
+              }}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={t(recording ? 'askMicStop' : 'askMic')}
+              style={styles.photoButton}
+            >
+              <Ionicons name={recording ? 'stop-circle-outline' : 'mic-outline'} size={22} color={theme.colors.forest} />
+            </Pressable>
+          ) : null}
           <TextInput
             ref={inputRef}
             style={styles.input}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,11 +27,37 @@ import { formatFullDate, isStalePrice } from '../utils/format';
 import MarketSelector from '../components/MarketSelector';
 import StaleBanner from '../components/StaleBanner';
 import { EngagementBannerSlot } from '../engagement/EngagementHost';
+import { flags } from '../config/flags';
+import { DISTRICTS, savedPushDistrict, updatePushDistrict } from '../engagement/push';
 import type { Price } from '../types/db';
 import type { MainTabParamList, RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
 
 type Board = { date: string | null; quotes: Quote[] };
+
+function PushDistrictRow() {
+  const { t, language } = useI18n();
+  const [district, setDistrict] = useState<string>();
+  useEffect(() => { savedPushDistrict().then(setDistrict).catch(() => undefined); }, []);
+  return (
+    <View>
+      <Text style={styles.chartSubtitle}>{t('pushDistrict')}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pills}>
+        {DISTRICTS.map((name) => (
+          <Pressable
+            key={name}
+            onPress={() => { setDistrict(name); updatePushDistrict(name, language).catch(() => undefined); }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: district === name }}
+            style={[styles.chip, district === name && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, district === name && styles.chipTextActive]}>{name}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
 
 type HomeNavigation = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Home'>,
@@ -183,7 +209,8 @@ export default function HomeScreen() {
         <Ionicons name="chevron-forward" size={19} color={theme.colors.forest} />
       </Pressable>
 
-      <EngagementBannerSlot enablePush />
+      <EngagementBannerSlot enablePush={flags.push} />
+      {flags.push ? <PushDistrictRow /> : null}
 
       {loading && !board ? (
         <PriceListSkeleton />

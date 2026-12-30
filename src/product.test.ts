@@ -298,7 +298,7 @@ test('the photo check and the research steps have a farmer-facing label in every
 });
 
 test('the strings used for pictures and notes exist in the three languages', () => {
-  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions', 'learnTab', 'learnFromStart', 'learnByCrop', 'agriNewsTitle', 'askVideoUnavailable'];
+  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions', 'learnTab', 'learnFromStart', 'learnByCrop', 'agriNewsTitle', 'askVideoUnavailable', 'askMic', 'pushAskBody', 'pushDistrict'];
   for (const language of ['en', 'si', 'ta'] as const) {
     for (const key of keys) assert.ok(TRANSLATIONS[language][key], `${language}.${key}`);
   }
