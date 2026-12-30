@@ -14,6 +14,7 @@ import AgentProgress from '../ask/AgentProgress';
 import { responsePreview } from '../ask/answers';
 import { PictureViewer, ReportBlocks, type ReportBlock } from '../ask/ReportBlocks';
 import AnswerText from '../ask/AnswerText';
+import { parseAnswer } from '../ask/answerParsing';
 import type { RootStackParamList } from '../navigation/types';
 import type {
   AnswerResponse,
@@ -89,6 +90,14 @@ type Turn = {
   error?: string;
   photoUri?: string;
 };
+
+function followUpFrom(result?: QueryResult): string | undefined {
+  const response = result?.response as { followUp?: string; content?: string } | undefined;
+  if (response?.followUp?.trim()) return response.followUp.trim();
+  const content = response?.content ?? '';
+  const last = parseAnswer(content).at(-1);
+  return last?.kind === 'followUp' ? last.text : undefined;
+}
 
 export default function AskAboutPriceScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'AskAboutPrice'>>();
@@ -230,6 +239,7 @@ export default function AskAboutPriceScreen() {
 
   const busy = turns.some((turn) => turn.pending);
   const canSend = Boolean(question.trim()) || Boolean(photo);
+  const followUp = !busy ? followUpFrom(turns.at(-1)?.result) : undefined;
   const contextLine = [
     marketName ? localizeMarketName(marketName, t) : null,
     price != null ? formatQuotedPrice(price, unit) : null,
@@ -339,6 +349,16 @@ export default function AskAboutPriceScreen() {
               <Ionicons name="close" size={21} color={theme.colors.forest} />
             </Pressable>
           </View>
+        ) : null}
+        {followUp ? (
+          <Pressable
+            style={styles.suggestionChip}
+            onPress={() => ask(followUp)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="chatbubble-outline" size={19} color={theme.colors.leafGreen} />
+            <Text style={styles.suggestionText}>{followUp}</Text>
+          </Pressable>
         ) : null}
         <View style={styles.inputRow}>
           <Pressable onPress={choosePhoto} disabled={busy} accessibilityRole="button" accessibilityLabel={t('askPhoto')} style={styles.photoButton}>
@@ -485,11 +505,18 @@ function AnswerView({
     summary?: string;
     limitations?: string[];
     report?: ReportBlock[];
+    videos?: Array<{ url: string; title: string; thumbnail_url?: string; duration?: number }>;
   };
+  const report = [...(extra.report ?? [])];
+  for (const video of extra.videos ?? []) {
+    if (!report.some((block) => block.type === 'video' && block.url === video.url)) {
+      report.push({ type: 'video', url: video.url, title: video.title, thumbnail_url: video.thumbnail_url, duration: video.duration });
+    }
+  }
   return (
     <View style={styles.answerCard}>
       <AnswerText text={String(extra.content ?? extra.summary ?? t('askNoContent'))} />
-      <ReportBlocks blocks={extra.report ?? []} limitations={extra.limitations ?? []} t={t} />
+      <ReportBlocks blocks={report} limitations={extra.limitations ?? []} t={t} />
     </View>
   );
 }

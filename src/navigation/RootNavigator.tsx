@@ -10,12 +10,17 @@ import HomeScreen from '../screens/HomeScreen';
 import PricesScreen from '../screens/PricesScreen';
 import SeasonScreen from '../screens/SeasonScreen';
 import NewsScreen from '../screens/NewsScreen';
+import LearnScreen from '../screens/LearnScreen';
+import CropLessonsScreen from '../screens/CropLessonsScreen';
+import LessonDetailScreen from '../screens/LessonDetailScreen';
+import NewsDetailScreen from '../screens/NewsDetailScreen';
 import DetailScreen from '../screens/DetailScreen';
 import LandscapeChartScreen from '../components/charts/LandscapeChartScreen';
 import CompareChartScreen from '../components/charts/CompareChartScreen';
 import AskAboutPriceScreen from '../screens/AskAboutPriceScreen';
 import { useI18n } from '../i18n/I18nContext';
 import LanguageSelector from '../components/LanguageSelector';
+import { flags } from '../config/flags';
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -25,6 +30,7 @@ type IoniconName = ComponentProps<typeof Ionicons>['name'];
 const TAB_ICONS: Record<keyof MainTabParamList, { outline: IoniconName; filled: IoniconName; labelKey: string }> = {
   Home: { outline: 'home-outline', filled: 'home', labelKey: 'homeTab' },
   Prices: { outline: 'pricetags-outline', filled: 'pricetags', labelKey: 'pricesTab' },
+  Learn: { outline: 'book-outline', filled: 'book', labelKey: 'learnTab' },
   Season: { outline: 'leaf-outline', filled: 'leaf', labelKey: 'seasonTab' },
   News: { outline: 'newspaper-outline', filled: 'newspaper', labelKey: 'newsTab' },
 };
@@ -43,7 +49,7 @@ function MainTabs() {
         tabBarLabelStyle: styles.tabLabel,
         tabBarStyle: [styles.tabBar, { height: tabHeight, paddingBottom: Math.max(insets.bottom, 8) }],
         tabBarHideOnKeyboard: true,
-        tabBarLabel: t(TAB_ICONS[route.name].labelKey),
+        tabBarLabel: t(route.name === 'News' && flags.news ? 'agriNewsTab' : TAB_ICONS[route.name].labelKey),
         tabBarIcon: ({ focused, color }) => {
           const icons = TAB_ICONS[route.name];
           return (
@@ -56,6 +62,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Prices" component={PricesScreen} />
+      <Tab.Screen name="Learn" component={LearnScreen} />
       <Tab.Screen name="Season" component={SeasonScreen} />
       <Tab.Screen name="News" component={NewsScreen} />
     </Tab.Navigator>
@@ -86,6 +93,45 @@ function StackNavigation() {
             </View>
           ),
         })}
+      />
+      <Stack.Screen
+        name="CropLessons"
+        component={CropLessonsScreen}
+        options={{
+          headerShown: true,
+          title: t('learnByCrop'),
+          headerTitleStyle: styles.headerTitle,
+          headerStyle: styles.header,
+          headerTintColor: theme.colors.eerieBlack,
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+        }}
+      />
+      <Stack.Screen
+        name="LessonDetail"
+        component={LessonDetailScreen}
+        options={({ route }) => ({
+          headerShown: true,
+          title: route.params.title,
+          headerTitleStyle: styles.headerTitle,
+          headerStyle: styles.header,
+          headerTintColor: theme.colors.eerieBlack,
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+        })}
+      />
+      <Stack.Screen
+        name="NewsDetail"
+        component={NewsDetailScreen}
+        options={{
+          headerShown: true,
+          title: t('agriNewsTitle'),
+          headerTitleStyle: styles.headerTitle,
+          headerStyle: styles.header,
+          headerTintColor: theme.colors.eerieBlack,
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+        }}
       />
       <Stack.Screen
         name="AskAboutPrice"
