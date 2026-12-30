@@ -1,5 +1,6 @@
-import { axisDates, definedRuns, priceScale } from './components/charts/chartGeometry';
-import { mapOptionERow, upcomingForecasts } from './forecast/ForecastProvider';
+import { axisDates, definedRuns, priceScale, spreadLabels } from './components/charts/chartGeometry';
+import { mapOptionERow, startsFromChart, upcomingForecasts } from './forecast/ForecastProvider';
+import { reasonSentence } from './forecast/story';
 import type { ForecastPredictionRow } from './utils/forecastSource';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -11,7 +12,8 @@ import { uniqueLines } from './ask/answers.js';
 import { formatQuotedPrice, isStalePrice } from './utils/format.js';
 import { safeHttpUrl } from './utils/links.js';
 import { formatDuration, youtubeId } from './ask/youtube.js';
-import { cropLabel } from './data/lessons.js';
+import { cropLabel, farmerChunks, farmerText, lessonName } from './data/lessons.js';
+import { FIELD_CASES } from './data/fieldCases.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
@@ -196,6 +198,9 @@ test('compact chart keeps both dates and preserves missing recorded points', () 
   const scale = priceScale([95, 110, 230, 250]);
   assert.ok(scale.low <= 95 && scale.high >= 250);
   assert.ok(scale.ticks.length <= 8);
+  assert.deepEqual(spreadLabels([20, 100, 180], 25, 11, 200), [20, 100, 180]);
+  assert.deepEqual(spreadLabels([98, 100, 101], 25, 11, 200), [75, 100, 125]);
+  assert.deepEqual(spreadLabels([196, 198, 199], 25, 11, 200), [150, 175, 200]);
 });
 
 test('published estimates keep actual target dates and bounds and discard obsolete targets', () => {
@@ -213,6 +218,22 @@ test('published estimates keep actual target dates and bounds and discard obsole
   const expired = { ...point, targetDate: '2026-12-15' };
   const alreadyRecorded = { ...point, targetDate: '2026-12-16' };
   assert.deepEqual(upcomingForecasts([expired, alreadyRecorded, point], '2026-12-16', new Date('2026-12-15T20:00:00Z')), [point]);
+});
+
+test('a forecast is drawn only from the price on the chart and gives its reasons in every language', () => {
+  const explanation = { today: 200, change: -14.2, advice: 'sell' as const, rose: 0.17, fell: 0.7, cases: 879, error: 14.1, reasons: [] };
+  const day = (horizonDays: number) => ({ forecastDate: '2026-12-29', horizonDays, explanation }) as unknown as Parameters<typeof startsFromChart>[0][number];
+  const rows = [day(5)];
+  assert.equal(startsFromChart(rows, [{ date: '2026-12-29', value: 201 }]), true);
+  assert.equal(startsFromChart(rows, [{ date: '2026-12-29', value: 240 }]), false);
+  assert.equal(startsFromChart(rows, [{ date: '2026-12-28', value: 200 }]), false);
+  for (const language of ['en', 'si', 'ta'] as const) {
+    for (const code of ['settle', 'trend', 'steady', 'other_markets', 'shop', 'market', 'season', 'rain', 'dollar', 'usual', 'growing_rain', 'heat', 'rain_last_year', 'heat_last_year', 'last_year_price', 'holiday', 'fuel']) {
+      for (const value of [12, -12]) assert.doesNotMatch(reasonSentence({ code, value, effect: value, days: 7, place: 'colombo' }, language), /undefined|NaN|^$/);
+    }
+    for (const key of ['sell', 'wait', 'none']) assert.ok(TRANSLATIONS[language][`forecastAdvice_${key}`]);
+    for (const key of ['forecastHighest', 'forecastAverage', 'forecastLowest', 'forecastUntil', 'forecastZone', 'forecastCoverage']) assert.ok(TRANSLATIONS[language][key]);
+  }
 });
 
 test('an agent answer is laid out as the direct answer, headed sections, numbered steps and a closing question', () => {
@@ -298,7 +319,7 @@ test('the photo check and the research steps have a farmer-facing label in every
 });
 
 test('the strings used for pictures and notes exist in the three languages', () => {
-  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions', 'learnTab', 'learnFromStart', 'learnByCrop', 'agriNewsTitle', 'askVideoUnavailable', 'askMic', 'pushAskBody', 'pushDistrict'];
+  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions', 'learnTab', 'learnTitle', 'learnIntro', 'learnCases', 'learnCrops', 'learnReading', 'learnOpen', 'learnSeen', 'caseBest', 'caseAgreed', 'caseLook', 'caseTodo', 'caseAsk', 'caseSeePrices', 'caseSource', 'caseVideoSinhala', 'agriNewsTitle', 'askVideoUnavailable', 'askMic', 'pushAskBody', 'pushDistrict'];
   for (const language of ['en', 'si', 'ta'] as const) {
     for (const key of keys) assert.ok(TRANSLATIONS[language][key], `${language}.${key}`);
   }
@@ -306,4 +327,39 @@ test('the strings used for pictures and notes exist in the three languages', () 
     assert.match(TRANSLATIONS[language].askNotesMore, /\{count\}/);
     assert.match(TRANSLATIONS[language].askCropHelpInstructions, /photo|ඡායාරූප|பட/);
   }
+});
+
+test('field cases are complete in the three languages and have one recommended choice per step', () => {
+  assert.equal(new Set(FIELD_CASES.map(({ id }) => id)).size, FIELD_CASES.length);
+  for (const item of FIELD_CASES) {
+    const words = [item.title, item.scene, ...item.todo, ...(item.source ? [item.source.name] : [])];
+    for (const step of item.steps) {
+      assert.equal(step.options.filter(({ best }) => best).length, 1, `${item.id}: ${step.ask.en}`);
+      words.push(step.ask, step.why, ...step.options.map(({ text }) => text));
+    }
+    for (const word of words) {
+      assert.ok(word.en.trim(), item.id);
+      assert.match(word.si, /[\u0D80-\u0DFF]/, `${item.id}: ${word.en}`);
+      assert.match(word.ta, /[\u0B80-\u0BFF]/, `${item.id}: ${word.en}`);
+      assert.doesNotMatch(word.si, /[\u0B80-\u0BFF]/, `${item.id}: ${word.en}`);
+      assert.doesNotMatch(word.ta, /[\u0D80-\u0DFF]/, `${item.id}: ${word.en}`);
+    }
+    if (item.video) assert.ok(youtubeId(item.video.url), item.id);
+  }
+});
+
+test('farmers never see school grades, chapter goals or file names in lessons', () => {
+  for (const language of ['en', 'si', 'ta'] as const) {
+    for (const [key, value] of Object.entries(TRANSLATIONS[language])) {
+      if (/^(learn|case)/.test(key)) assert.doesNotMatch(value, /grade|chapter|ශ්‍රේණි|தரம் 1/i, key);
+    }
+  }
+  assert.equal(farmerText('03 පස\nමෙම පාඩම අධ්‍යයනය කිරීමෙන් ඔබට,\n• පස හඳුනා ගැනීමටත් නිපුණතාව ලබා ගත හැකි ය.\nපස වැදගත්.'), 'පස වැදගත්.');
+  assert.equal(farmerText('Aphids\nObservation\nControl\nPrevention\nPDF\nObservation\nSmall insects.'), 'Aphids\nObservation\nSmall insects.');
+  assert.equal(farmerText('Cut the stem.'), 'Cut the stem.');
+  assert.equal(lessonName({ id: 'tomato.basic.si', crop: 'tomato', title: 'Grade 10' }, 'si'), 'තක්කාලි');
+  assert.equal(lessonName({ id: 'topic.soil.10.03.ta', title: 'x' }, 'ta'), 'உங்கள் மண்ணை அறிந்து பாதுகாத்தல்');
+  const book = { content: 'book', source_url: 'http://www.edupub.gov.lk/a.pdf' };
+  const guide = { content: 'guide', source_url: 'https://safe.doa.gov.lk/a' };
+  assert.deepEqual(farmerChunks([book, guide, { content: 'Lorem ipsum', source_url: '' }]), [guide, book]);
 });

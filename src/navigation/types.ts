@@ -25,7 +25,7 @@ export type RootStackParamList = {
     marketId: number;
     marketName?: string;
     unit?: string | null;
-    yearView?: boolean;
+    windowDays: 30 | 90 | 365;
     items: ChartPoint[];
   };
   CompareChart: {

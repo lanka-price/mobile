@@ -1,160 +1,123 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { StatusBar } from 'expo-status-bar';
 import type { RootStackParamList } from '../../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../theme/theme';
 import { useI18n } from '../../i18n/I18nContext';
-import { formatFullDate, formatQuotedPrice } from '../../utils/format';
-import CropBadge from '../icons/CropBadge';
-import PriceAreaChart from './PriceAreaChart';
-import { ForecastStatus } from './ForecastStatus';
+import PriceAreaChart, { dateAxisHeight } from './PriceAreaChart';
+import { fetchHistory } from '../../data/prices';
 import { useSeriesForecast } from '../../forecast/useSeriesForecast';
 import { localizeMarketName } from '../../i18n/marketNames';
 
+const WINDOWS = [
+  { days: 30, label: 'days30' },
+  { days: 90, label: 'days90' },
+  { days: 365, label: 'year1' },
+] as const;
+
+/** One thin bar and the chart. The reasons and advice stay on the price page. */
 export default function LandscapeChartScreen({
   route,
   navigation,
 }: NativeStackScreenProps<RootStackParamList, 'LandscapeChart'>) {
-  const { commodityId, commodityName, marketId, marketName, unit, items, yearView } = route.params;
-  const { t, language } = useI18n();
+  const { commodityId, commodityName, marketId, marketName, unit } = route.params;
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const landscape = width > height;
-  const localizedName = t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName);
-  const latest = items[items.length - 1];
-  const forecast = useSeriesForecast(commodityId, marketId, unit, latest?.date);
+  const { width, height, fontScale } = useWindowDimensions();
+  const [view, setView] = useState({ days: route.params.windowDays, items: route.params.items });
+  const [pending, setPending] = useState<number>();
+  const [failed, setFailed] = useState(false);
+  const [chartHeight, setChartHeight] = useState(0);
+  const request = useRef(0);
+  const forecast = useSeriesForecast(commodityId, marketId, unit, view.items);
+
+  // The navigator asks the phone to turn. Tablets, split screens and browsers may refuse, so the page then turns itself.
+  const upright = height > width;
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    if (!upright) return setRefused(false);
+    const timer = setTimeout(() => setRefused(true), 500);
+    return () => clearTimeout(timer);
+  }, [upright]);
+  const turned = upright && refused;
+  const edge = turned
+    ? { top: insets.right, right: insets.bottom, bottom: insets.left, left: insets.top }
+    : insets;
+
+  const choose = async (days: typeof view.days) => {
+    const version = ++request.current;
+    setFailed(false);
+    setPending(days);
+    try {
+      const rows = await fetchHistory(commodityId, marketId, days);
+      if (version === request.current && rows.length) setView({ days, items: rows.map((row) => ({ value: row.price_avg, date: row.date })) });
+    } catch {
+      if (version === request.current) setFailed(true);
+    } finally {
+      if (version === request.current) setPending(undefined);
+    }
+  };
 
   return (
-    <View
-      style={[
-        styles.screen,
-        {
-          paddingTop: insets.top + theme.spacing.sm,
-          paddingBottom: insets.bottom + theme.spacing.md,
-          paddingLeft: insets.left + theme.spacing.lg,
-          paddingRight: insets.right + theme.spacing.lg,
-        },
-      ]}
-    >
-      <View style={styles.topRow}>
-        <Pressable
-          onPress={() => navigation.goBack()}
-          style={styles.closeButton}
-          accessibilityRole="button"
-          accessibilityLabel={t('close', 'Close')}
+    <View style={styles.screen}>
+      <StatusBar hidden />
+      {upright && !turned ? null : (
+        <View
+          style={[
+            turned ? { position: 'absolute', width: height, height: width, left: (width - height) / 2, top: (height - width) / 2, transform: [{ rotate: '90deg' }] } : styles.fill,
+            { paddingTop: edge.top + 6, paddingBottom: edge.bottom + 4, paddingLeft: edge.left + 12, paddingRight: edge.right + 12 },
+          ]}
         >
-          <Ionicons name="chevron-back" size={22} color={theme.colors.forest} />
-        </Pressable>
-        <View style={styles.titleBlock}>
-          <View style={styles.titleRow}>
-            <CropBadge name={commodityName} size={36} />
-            <View style={styles.titleCopy}>
-              <Text style={styles.title} numberOfLines={2}>
-                {localizedName}
-              </Text>
-              <Text style={styles.subtitle} numberOfLines={2}>
-                {[
-                  marketName ? localizeMarketName(marketName, t) : null,
-                  t('wholesaleShort'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </Text>
-            </View>
+          <View style={styles.bar}>
+            <Pressable onPress={() => navigation.goBack()} style={styles.close} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('close', 'Close')}>
+              <Ionicons name="close" size={20} color={theme.colors.forest} />
+            </Pressable>
+            <Text accessibilityRole="header" style={styles.title} numberOfLines={1} maxFontSizeMultiplier={1.2}>
+              {t(`crop_${commodityName.replace(/\s+/g, '')}`, commodityName)}
+              {marketName ? <Text style={styles.market}>  {localizeMarketName(marketName, t)}</Text> : null}
+            </Text>
+            {pending ? <ActivityIndicator size="small" color={theme.colors.forest} /> : null}
+            {failed ? <Text style={styles.market} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.2}>{t('loadFailed')}</Text> : null}
+            {WINDOWS.map(({ days, label }) => {
+              const active = (pending ?? view.days) === days;
+              return (
+                <Pressable key={days} onPress={() => choose(days)} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button" accessibilityState={{ selected: active }} style={[styles.window, active && styles.windowActive]}>
+                  <Text maxFontSizeMultiplier={1.2} style={[styles.windowText, active && styles.windowTextActive]}>{t(label)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.fill} onLayout={(event) => setChartHeight(event.nativeEvent.layout.height)}>
+            {chartHeight > 0 ? (
+              <PriceAreaChart
+                items={view.items}
+                forecasts={forecast.rows}
+                height={Math.max(100, Math.floor(chartHeight - dateAxisHeight(fontScale)))}
+                unit={unit}
+                yearView={view.days === 365}
+                full
+                turned={turned}
+              />
+            ) : null}
           </View>
         </View>
-      </View>
-
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
-        <View style={styles.chartCard}>
-          <PriceAreaChart
-            items={items}
-            forecasts={forecast.rows}
-            height={landscape ? Math.max(112, Math.min(260, height - insets.top - insets.bottom - (forecast.rows.length ? 252 : 236))) : 248}
-            color={theme.colors.forest}
-            unit={unit}
-            showCoverage
-            yearView={yearView}
-            compact
-          />
-        </View>
-
-        <ForecastStatus status={forecast.status} rows={forecast.rows} onRetry={forecast.retry} />
-        {forecast.rows.length > 0 ? (
-          <View style={styles.forecastList}>
-            <Text accessibilityRole="header" style={styles.forecastHeading}>{t('chartPublishedForecast')}</Text>
-            {forecast.rows.map((point) => (
-              <View key={point.forecastId ?? point.targetDate} style={styles.forecastRow}>
-                <Text style={styles.forecastDate}>{formatFullDate(point.targetDate!, language)}</Text>
-                <Text style={styles.forecastPrice}>{formatQuotedPrice(point.predictedPrice, unit)}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-      </ScrollView>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: theme.colors.white,
-  },
-  body: { flex: 1 },
-  bodyContent: { paddingBottom: theme.spacing.sm },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-  },
-  closeButton: {
-    width: 48,
-    height: 48,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.cultured,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleBlock: {
-    flex: 1,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  titleCopy: {
-    flex: 1,
-  },
-  title: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    lineHeight: 32,
-    color: theme.colors.forest,
-  },
-  subtitle: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    lineHeight: 22,
-    color: theme.colors.sonicSilver,
-  },
-  chartCard: {
-    flexGrow: 1,
-    borderRadius: theme.radii.lg,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.paper,
-    padding: theme.spacing.md,
-  },
-  forecastList: { marginTop: theme.spacing.lg, backgroundColor: theme.colors.paper, borderRadius: theme.radii.md, padding: theme.spacing.md },
-  forecastHeading: { fontFamily: theme.fontFamily.bold, color: theme.colors.forest, fontSize: theme.fontSize.sm },
-  forecastRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing.sm, minHeight: 44, borderBottomWidth: 1, borderColor: theme.colors.border },
-  forecastDate: { flex: 1, color: theme.colors.onyx, fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs },
-  forecastPrice: { color: theme.colors.forest, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.xs },
+  screen: { flex: 1, backgroundColor: theme.colors.paper },
+  fill: { flex: 1 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.sm, minHeight: 38, marginBottom: 4 },
+  close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.colors.cultured },
+  title: { flex: 1, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.md, lineHeight: 28, color: theme.colors.forest },
+  market: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, color: theme.colors.sonicSilver },
+  window: { minHeight: 32, justifyContent: 'center', paddingHorizontal: theme.spacing.md, borderRadius: 16, backgroundColor: theme.colors.cultured },
+  windowActive: { backgroundColor: theme.colors.forest },
+  windowText: { fontFamily: theme.fontFamily.medium, fontSize: 13, lineHeight: 20, color: theme.colors.forest },
+  windowTextActive: { color: theme.colors.paper },
 });

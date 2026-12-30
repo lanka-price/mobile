@@ -58,7 +58,7 @@ export default function CompareChartScreen({
   const chartSubject = mode === 'crops' && selectedCropIds.length === 1 && series.length === 1
     && series[0].id === `c-${selectedCropIds[0]}` ? series[0] : undefined;
   const forecast = useSeriesForecast(chartSubject ? selectedCropIds[0] : undefined, marketId ?? undefined,
-    chartSubject?.unit, chartSubject?.items.at(-1)?.date);
+    chartSubject?.unit, chartSubject?.items);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [marketError, setMarketError] = useState(false);

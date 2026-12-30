@@ -6,13 +6,15 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import EmptyState from '../components/EmptyState';
 import StatBox from '../components/StatBox';
+import { ForecastStatus } from '../components/charts/ForecastStatus';
 import PriceAreaChart from '../components/charts/PriceAreaChart';
+import { useSeriesForecast } from '../forecast/useSeriesForecast';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
 import { fetchHistory, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
-import { formatFullDate, formatQuotedPrice, isStalePrice, priceStats } from '../utils/format';
+import { formatFullDate, formatPrice, formatQuotedPrice, isStalePrice, priceStats } from '../utils/format';
 import StaleBanner from '../components/StaleBanner';
 import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
@@ -94,6 +96,8 @@ export default function DetailScreen() {
     return () => { requestVersion.current += 1; };
   }, [ready, marketId, load]);
 
+  const chartItems = useMemo(() => history.map((row) => ({ value: row.price_avg, date: row.date })), [history]);
+  const forecast = useSeriesForecast(commodityId, marketId ?? undefined, unit, chartItems);
   const stats = useMemo(() => priceStats(history), [history]);
   const latest = history[history.length - 1] ?? null;
   const previous = history.length > 1 ? history[history.length - 2] : null;
@@ -171,9 +175,9 @@ export default function DetailScreen() {
       ) : (
         <>
           <View style={styles.statsRow}>
-            <StatBox label={t('lowestPrice')} value={formatQuotedPrice(stats.low, unit)} />
-            <StatBox label={t('averagePrice')} value={formatQuotedPrice(stats.avg, unit)} color={theme.colors.leafGreen} />
-            <StatBox label={t('highestPrice')} value={formatQuotedPrice(stats.high, unit)} />
+            <StatBox label={t('lowestPrice')} value={formatPrice(stats.low)} />
+            <StatBox label={t('averagePrice')} value={formatPrice(stats.avg)} color={theme.colors.leafGreen} />
+            <StatBox label={t('highestPrice')} value={formatPrice(stats.high)} />
           </View>
 
           {change != null ? (
@@ -188,6 +192,7 @@ export default function DetailScreen() {
               <Text style={styles.chartTitle}>{t('priceMovement', 'How the price changed')}</Text>
               <Pressable
                 style={styles.viewLarger}
+                hitSlop={8}
                 onPress={() => {
                   if (marketId == null) return;
                   navigation.navigate('LandscapeChart', {
@@ -196,22 +201,25 @@ export default function DetailScreen() {
                     marketId,
                     marketName: selectedMarket?.name,
                     unit,
-                    yearView: windowDays === 365,
-                    items: history.map((row) => ({ value: row.price_avg, date: row.date })),
+                    windowDays,
+                    items: chartItems,
                   });
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={t('viewLarger')}
               >
-                <Ionicons name="expand-outline" size={22} color={theme.colors.forest} />
+                <Ionicons name="expand-outline" size={17} color={theme.colors.forest} />
               </Pressable>
             </View>
             <PriceAreaChart
-              items={history.map((row) => ({ value: row.price_avg, date: row.date }))}
+              items={chartItems}
+              forecasts={forecast.rows}
               unit={unit}
+              height={230}
               showCoverage
               yearView={windowDays === 365}
             />
+            {forecast.rows.length ? <ForecastStatus status={forecast.status} rows={forecast.rows} /> : null}
           </View>
 
           <View style={styles.seasonCard}>
@@ -362,15 +370,12 @@ const styles = StyleSheet.create({
     color: theme.colors.forest,
   },
   viewLarger: {
-    flexDirection: 'row',
+    width: 34,
+    height: 34,
     alignItems: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: theme.spacing.md,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.paper,
+    justifyContent: 'center',
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.cultured,
   },
   seasonCard: {
     backgroundColor: theme.colors.cultured,

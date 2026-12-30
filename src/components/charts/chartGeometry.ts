@@ -28,6 +28,12 @@ export function priceScale(values: number[]) {
   return { low, high, ticks };
 }
 
+/** Middles of labels ordered top to bottom: the centre one stays put, the others move until `gap` apart, all inside the chart. */
+export function spreadLabels([upper, middle, lower]: number[], gap: number, min: number, max: number): number[] {
+  const centre = Math.max(min + gap, Math.min(max - gap, middle));
+  return [Math.max(min, Math.min(upper, centre - gap)), centre, Math.min(max, Math.max(lower, centre + gap))];
+}
+
 export function definedRuns<T>(points: T[], defined: (point: T) => boolean) {
   const runs: T[][] = [];
   let current: T[] = [];

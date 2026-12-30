@@ -40,6 +40,7 @@ function mapOptionERow(row: ForecastPredictionRow, product: string, market: stri
     validationStatus: row.validation_status,
     reliabilityClass: row.reliability_class,
     routingReason: row.routing_reason,
+    explanation: row.explanation ?? null,
     freshnessStatus: freshness,
     source: 'option_e_supabase',
     createdAt: row.created_at,
@@ -68,6 +69,7 @@ function mapLegacyRow(row: Prediction, product: string, market: string): Forecas
     validationStatus: null,
     reliabilityClass: null,
     routingReason: null,
+    explanation: null,
     freshnessStatus: freshness,
     source: 'legacy_supabase',
     createdAt: row.created_at,
@@ -117,6 +119,14 @@ export async function getForecastForSeries(
 /** Normalizes an already-fetched batch of legacy `prediction` rows (ForecastScreen's existing query shape). */
 export function mapLegacyPredictions(rows: Prediction[], product: string, market: string): Forecast[] {
   return rows.map((r) => mapLegacyRow(r, product, market));
+}
+
+/** A forecast continues the drawn line only if it started from the price the chart shows for that day (same source, not corrected since). */
+export function startsFromChart(rows: Forecast[], items: { date?: string; value?: number | null }[]): boolean {
+  const start = rows[0]?.explanation?.today;
+  if (start == null) return true;
+  const drawn = items.find((item) => item.date === rows[0].forecastDate)?.value;
+  return drawn != null && Math.abs(drawn - start) <= 0.01 * start;
 }
 
 export function upcomingForecasts(rows: Forecast[], observedDate?: string, now = new Date()): Forecast[] {
