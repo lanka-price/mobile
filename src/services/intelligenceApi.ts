@@ -278,3 +278,7 @@ export interface ResearchInput {
 export async function startResearch(input: ResearchInput): Promise<IntelligenceApiResult<QueryResult & { runId: string; sources?: unknown[] }>> {
   return callIntelligenceApi('/api/ai/research', input);
 }
+
+export async function transcribeSpeech(input: { audioBase64: string; mimeType: string; language?: 'en' | 'si' | 'ta' }): Promise<IntelligenceApiResult<{ text: string }>> {
+  return callIntelligenceApi('/api/ai/stt', input);
+}

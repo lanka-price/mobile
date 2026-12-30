@@ -5,6 +5,8 @@ import { theme } from '../theme/theme';
 import { clipExcerpt, usableTable } from './evidence';
 import { uniqueLines } from './answers';
 import { safeHttpUrl } from '../utils/links';
+import { youtubeId } from './youtube';
+import { VideoCard } from './VideoCard';
 
 export type ReportBlock = {
   type: string;
@@ -18,6 +20,9 @@ export type ReportBlock = {
   url?: string;
   caption?: string;
   page?: string | number;
+  title?: string;
+  thumbnail_url?: string;
+  duration?: number;
 };
 
 type Translate = (key: string, fallback?: string) => string;
@@ -44,6 +49,8 @@ export function ReportBlocks({
   const metrics = blocks.filter((block) => block.type === 'metric');
   const tables = blocks.filter((block) => block.type === 'table');
   const images = blocks.filter((block) => block.type === 'image');
+  const videos = blocks.filter((block) => block.type === 'video' && block.url);
+  const evidenceVideos = evidence.filter((block) => youtubeId(block.url));
   const notes = uniqueLines(limitations);
   const [showAllNotes, setShowAllNotes] = useState(false);
   const shownNotes = showAllNotes ? notes : notes.slice(0, VISIBLE_NOTES);
@@ -66,6 +73,20 @@ export function ReportBlocks({
       {images.map((block, index) =>
         block.url ? <AnswerImage key={`image-${index}`} block={block} t={t} /> : null,
       )}
+      {videos.map((block, index) => (
+        <VideoCard
+          key={`video-${index}`}
+          video={{ url: block.url!, title: block.title || block.caption || t('askVideo', 'Video'), thumbnail_url: block.thumbnail_url, duration: block.duration }}
+          t={t}
+        />
+      ))}
+      {evidenceVideos.map((block, index) => (
+        <VideoCard
+          key={`evidence-video-${index}`}
+          video={{ url: block.url!, title: block.source || t('askVideo', 'Video') }}
+          t={t}
+        />
+      ))}
       {notes.length > 0 ? (
         <View style={styles.notes}>
           <View style={styles.notesHead}>
@@ -93,7 +114,7 @@ export function ReportBlocks({
           ))}
         </View>
       ) : null}
-      {evidence.map((block, index) => (
+      {evidence.filter((block) => !youtubeId(block.url)).map((block, index) => (
         <EvidenceCard
           key={`evidence-${index}`}
           source={block.source}

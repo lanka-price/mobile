@@ -10,6 +10,8 @@ import { isLocalScript, parseAnswer } from './ask/answerParsing.js';
 import { uniqueLines } from './ask/answers.js';
 import { formatQuotedPrice, isStalePrice } from './utils/format.js';
 import { safeHttpUrl } from './utils/links.js';
+import { formatDuration, youtubeId } from './ask/youtube.js';
+import { cropLabel } from './data/lessons.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
@@ -161,6 +163,14 @@ test('malformed evidence and duplicate limitations are dropped', () => {
   assert.deepEqual(uniqueLines(['Weather is unavailable.', 'Weather is unavailable.']), ['Weather is unavailable.']);
 });
 
+test('youtube addresses become an in-app video id', () => {
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://youtu.be/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.equal(youtubeId('https://doa.gov.lk/guide.pdf'), null);
+  assert.equal(formatDuration(75), '1:15');
+  assert.equal(cropLabel('chilli', 'si').name, 'මිරිස්');
+});
+
 test('only http links open', () => {
   assert.equal(safeHttpUrl('https://www.doa.gov.lk/a'), 'https://www.doa.gov.lk/a');
   assert.equal(safeHttpUrl('javascript:alert(1)'), null);
@@ -288,7 +298,7 @@ test('the photo check and the research steps have a farmer-facing label in every
 });
 
 test('the strings used for pictures and notes exist in the three languages', () => {
-  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions'];
+  const keys = ['askNotes', 'askNotesMore', 'askNotesLess', 'askTapToEnlarge', 'askImageUnavailable', 'askOpenInBrowser', 'askClose', 'askFindingPicture', 'askPhotoChecking', 'askCropHelpInstructions', 'learnTab', 'learnFromStart', 'learnByCrop', 'agriNewsTitle', 'askVideoUnavailable', 'askMic', 'pushAskBody', 'pushDistrict'];
   for (const language of ['en', 'si', 'ta'] as const) {
     for (const key of keys) assert.ok(TRANSLATIONS[language][key], `${language}.${key}`);
   }

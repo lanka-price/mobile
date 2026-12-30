@@ -7,13 +7,17 @@ import Screen from '../components/Screen';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeMarketName } from '../i18n/marketNames';
-import { analyzeCropPhoto, query, watchAgentTasks, type AgentStep, type CropPhotoAnalysis } from '../services/intelligenceApi';
+import { analyzeCropPhoto, query, transcribeSpeech, watchAgentTasks, type AgentStep, type CropPhotoAnalysis } from '../services/intelligenceApi';
+import { flags } from '../config/flags';
+import { File } from 'expo-file-system';
+import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioRecorder } from 'expo-audio';
 import { formatFullDate, formatQuotedPrice } from '../utils/format';
 import { buildAskPayload } from '../ask/payload';
 import AgentProgress from '../ask/AgentProgress';
 import { responsePreview } from '../ask/answers';
 import { PictureViewer, ReportBlocks, type ReportBlock } from '../ask/ReportBlocks';
 import AnswerText from '../ask/AnswerText';
+import { parseAnswer } from '../ask/answerParsing';
 import type { RootStackParamList } from '../navigation/types';
 import type {
   AnswerResponse,
@@ -90,6 +94,14 @@ type Turn = {
   photoUri?: string;
 };
 
+function followUpFrom(result?: QueryResult): string | undefined {
+  const response = result?.response as { followUp?: string; content?: string } | undefined;
+  if (response?.followUp?.trim()) return response.followUp.trim();
+  const content = response?.content ?? '';
+  const last = parseAnswer(content).at(-1);
+  return last?.kind === 'followUp' ? last.text : undefined;
+}
+
 export default function AskAboutPriceScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'AskAboutPrice'>>();
   const { commodityId, commodityName, marketId, marketName, price, unit, observedDate, mode } = route.params;
@@ -99,6 +111,8 @@ export default function AskAboutPriceScreen() {
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const pending = useRef(false);
 
+  const recorder = useAudioRecorder(RecordingPresets.LOW_QUALITY);
+  const [recording, setRecording] = useState(false);
   const [question, setQuestion] = useState('');
   const [photo, setPhoto] = useState<{ uri: string; imageBase64: string; mimeType: string }>();
   const [photoError, setPhotoError] = useState(false);
@@ -230,6 +244,7 @@ export default function AskAboutPriceScreen() {
 
   const busy = turns.some((turn) => turn.pending);
   const canSend = Boolean(question.trim()) || Boolean(photo);
+  const followUp = !busy ? followUpFrom(turns.at(-1)?.result) : undefined;
   const contextLine = [
     marketName ? localizeMarketName(marketName, t) : null,
     price != null ? formatQuotedPrice(price, unit) : null,
@@ -340,10 +355,56 @@ export default function AskAboutPriceScreen() {
             </Pressable>
           </View>
         ) : null}
+        {followUp ? (
+          <Pressable
+            style={styles.suggestionChip}
+            onPress={() => ask(followUp)}
+            accessibilityRole="button"
+          >
+            <Ionicons name="chatbubble-outline" size={19} color={theme.colors.leafGreen} />
+            <Text style={styles.suggestionText}>{followUp}</Text>
+          </Pressable>
+        ) : null}
         <View style={styles.inputRow}>
           <Pressable onPress={choosePhoto} disabled={busy} accessibilityRole="button" accessibilityLabel={t('askPhoto')} style={styles.photoButton}>
             <Ionicons name="image-outline" size={22} color={theme.colors.forest} />
           </Pressable>
+          {flags.stt ? (
+            <Pressable
+              onPress={async () => {
+                if (busy) return;
+                try {
+                  if (!recording) {
+                    const permission = await AudioModule.requestRecordingPermissionsAsync();
+                    if (!permission.granted) return;
+                    await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
+                    await recorder.prepareToRecordAsync();
+                    recorder.record();
+                    setRecording(true);
+                    return;
+                  }
+                  await recorder.stop();
+                  setRecording(false);
+                  const uri = recorder.uri;
+                  if (!uri) return;
+                  const bytes = new Uint8Array(await new File(uri).arrayBuffer());
+                  let binary = '';
+                  for (const value of bytes) binary += String.fromCharCode(value);
+                  const audioBase64 = btoa(binary);
+                  const result = await transcribeSpeech({ audioBase64, mimeType: 'audio/mp4', language });
+                  if (result.ok && result.data.text.trim()) setQuestion(result.data.text.trim());
+                } catch {
+                  setRecording(false);
+                }
+              }}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={t(recording ? 'askMicStop' : 'askMic')}
+              style={styles.photoButton}
+            >
+              <Ionicons name={recording ? 'stop-circle-outline' : 'mic-outline'} size={22} color={theme.colors.forest} />
+            </Pressable>
+          ) : null}
           <TextInput
             ref={inputRef}
             style={styles.input}
@@ -485,11 +546,18 @@ function AnswerView({
     summary?: string;
     limitations?: string[];
     report?: ReportBlock[];
+    videos?: Array<{ url: string; title: string; thumbnail_url?: string; duration?: number }>;
   };
+  const report = [...(extra.report ?? [])];
+  for (const video of extra.videos ?? []) {
+    if (!report.some((block) => block.type === 'video' && block.url === video.url)) {
+      report.push({ type: 'video', url: video.url, title: video.title, thumbnail_url: video.thumbnail_url, duration: video.duration });
+    }
+  }
   return (
     <View style={styles.answerCard}>
       <AnswerText text={String(extra.content ?? extra.summary ?? t('askNoContent'))} />
-      <ReportBlocks blocks={extra.report ?? []} limitations={extra.limitations ?? []} t={t} />
+      <ReportBlocks blocks={report} limitations={extra.limitations ?? []} t={t} />
     </View>
   );
 }

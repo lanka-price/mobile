@@ -11,6 +11,8 @@ import { readCache, writeCache } from '../data/cache';
 import { fetchArticles, type Article } from '../data/news';
 import { safeHttpUrl } from '../utils/links';
 import { formatFullDate } from '../utils/format';
+import { flags } from '../config/flags';
+import AgriNewsScreen from './AgriNewsScreen';
 
 function normalizeCategory(raw: string | null): NewsItem['category'] {
   const lower = (raw ?? '').toLowerCase();
@@ -45,6 +47,11 @@ function toCard(row: Article, language: 'en' | 'si' | 'ta'): NewsItem & { url: s
 }
 
 export default function NewsScreen() {
+  if (flags.news) return <AgriNewsScreen />;
+  return <LegacyNewsScreen />;
+}
+
+function LegacyNewsScreen() {
   const { t, language } = useI18n();
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'market' | 'weather' | 'crop'>('all');
   const [articles, setArticles] = useState<Article[]>([]);
