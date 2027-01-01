@@ -1,12 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { type ComponentProps, useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Screen from '../components/Screen';
 import EmptyState from '../components/EmptyState';
+import ScreenIntro from '../components/ScreenIntro';
 import SectionHeader from '../components/SectionHeader';
-import CropBadge from '../components/icons/CropBadge';
+import CropBadge, { resolveBadgeSlug } from '../components/icons/CropBadge';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
@@ -18,9 +19,26 @@ function CaseMark({ item, size }: { item: FieldCase; size: number }) {
   if (item.crop) return <CropBadge name={item.crop} size={size} />;
   return (
     <View style={[styles.mark, { width: size, height: size }]}>
-      <Ionicons name={item.prices ? 'cash' : 'shield-checkmark'} size={size / 2} color={theme.colors.forest} />
+      <MaterialCommunityIcons name={item.prices ? 'cash-multiple' : 'shield-check'} size={size * 0.6} color={theme.colors.forest} />
     </View>
   );
+}
+
+/** Lesson crops that have no market badge. */
+const LESSON_ICONS: Record<string, ComponentProps<typeof MaterialCommunityIcons>['name']> = {
+  mushroom: 'mushroom',
+  livestock: 'cow',
+  cinnamon: 'tree',
+  rubber: 'tree',
+  pepper: 'seed',
+  cardamom: 'seed',
+  tea: 'leaf',
+};
+
+function CropMark({ crop }: { crop: string }) {
+  const name = crop.replace(/_/g, ' ');
+  if (!LESSON_ICONS[crop] && resolveBadgeSlug(name) !== 'other-products') return <CropBadge name={name} size={48} />;
+  return <MaterialCommunityIcons name={LESSON_ICONS[crop] ?? 'sprout'} size={48} color={theme.colors.badgeGreen} />;
 }
 
 export default function LearnScreen() {
@@ -68,8 +86,7 @@ export default function LearnScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
-      <Text style={styles.heading} accessibilityRole="header">{t('learnTitle')}</Text>
-      <Text style={styles.intro}>{t('learnIntro')}</Text>
+      <ScreenIntro title={t('learnTitle')} description={t('learnIntro')} />
 
       <Pressable onPress={() => openCase(next.id)} accessibilityRole="button" style={({ pressed }) => [styles.hero, pressed && styles.pressed]}>
         <CaseMark item={next} size={72} />
@@ -82,6 +99,7 @@ export default function LearnScreen() {
       </Pressable>
 
       <SectionHeader title={t('learnCases')} />
+      <View style={styles.list}>
       {FIELD_CASES.filter((item) => item !== next).map((item) => (
         <Pressable key={item.id} onPress={() => openCase(item.id)} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
           <CaseMark item={item} size={48} />
@@ -91,6 +109,7 @@ export default function LearnScreen() {
             : <Ionicons name="chevron-forward" size={20} color={theme.colors.sonicSilver} />}
         </Pressable>
       ))}
+      </View>
 
       {loading ? (
         <PriceListSkeleton />
@@ -102,15 +121,12 @@ export default function LearnScreen() {
         <>
           <SectionHeader title={t('learnCrops')} />
           <View style={styles.grid}>
-            {crops.map((lesson) => {
-              const label = cropLabel(lesson.crop ?? '', language);
-              return (
+            {crops.map((lesson) => (
                 <Pressable key={lesson.id} onPress={() => openLesson(lesson)} accessibilityRole="button" style={({ pressed }) => [styles.crop, pressed && styles.pressed]}>
-                  <Text style={styles.emoji}>{label.emoji}</Text>
-                  <Text style={styles.cropName}>{label.name}</Text>
+                  <CropMark crop={lesson.crop ?? ''} />
+                  <Text style={styles.cropName}>{cropLabel(lesson.crop ?? '', language).name}</Text>
                 </Pressable>
-              );
-            })}
+            ))}
           </View>
         </>
       ) : null}
@@ -131,8 +147,6 @@ export default function LearnScreen() {
 }
 
 const styles = StyleSheet.create({
-  heading: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.xl, lineHeight: 42, color: theme.colors.forest },
-  intro: { fontFamily: theme.fontFamily.regular, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.onyx, marginBottom: theme.spacing.lg },
   pressed: { opacity: 0.8 },
   mark: { alignItems: 'center', justifyContent: 'center', borderRadius: theme.radii.md, backgroundColor: theme.colors.cultured },
   hero: { backgroundColor: theme.colors.forest, borderRadius: theme.radii.lg, padding: theme.spacing.xl, marginBottom: theme.spacing.lg },
@@ -150,32 +164,32 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xl,
   },
   heroButtonText: { flexShrink: 1, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.forest },
+  list: { marginHorizontal: -theme.spacing.lg, borderTopWidth: 1, borderTopColor: theme.colors.border },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.md,
     minHeight: 72,
     backgroundColor: theme.colors.paper,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
   },
   rowTitle: { flex: 1, fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm },
   crop: {
     width: '31%',
-    minHeight: 96,
+    minHeight: 104,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: theme.spacing.xs,
     backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.sm,
   },
-  emoji: { fontSize: theme.fontSize.xl },
   cropName: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.eerieBlack, textAlign: 'center' },
   read: {
     flexDirection: 'row',

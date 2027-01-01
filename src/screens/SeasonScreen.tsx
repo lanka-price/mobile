@@ -10,10 +10,11 @@ import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
 import { fetchBoard, fetchCommodities, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
-import { FARMER_CROPS, formatQuotedPrice } from '../utils/format';
+import { FARMER_CROPS, formatDateRange, formatQuotedPrice } from '../utils/format';
 import type { Commodity } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
 import { useI18n } from '../i18n/I18nContext';
+import PriceChange from '../components/PriceChange';
 import CropBadge from '../components/icons/CropBadge';
 import { localizeMarketName } from '../i18n/marketNames';
 
@@ -21,8 +22,8 @@ type Card = SeasonCompare & { name: string; unit: string | null };
 
 export default function SeasonScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { t } = useI18n();
-  const { markets, marketId, ready, select } = useMarket();
+  const { t, language } = useI18n();
+  const { markets, marketId, ready, failed, select, reload } = useMarket();
 
   const [cards, setCards] = useState<Card[]>([]);
   const [loading, setLoading] = useState(true);
@@ -83,20 +84,20 @@ export default function SeasonScreen() {
   const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => load('refresh')}>
-      <ScreenIntro icon="calendar-outline" title={t('seasonTitle')} description={t('seasonSubtitle')} />
+    <Screen refreshing={refreshing} onRefresh={() => (failed ? reload() : load('refresh'))}>
+      <ScreenIntro title={t('seasonTitle')} description={t('seasonSubtitle')} />
 
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
       {loading && cards.length === 0 ? (
         <PriceListSkeleton />
-      ) : error && cards.length === 0 ? (
+      ) : (error || failed) && cards.length === 0 ? (
         <EmptyState
           icon="cloud-offline-outline"
           title={t('loadFailed')}
           message={t('pullToRetry')}
           actionLabel={t('tryAgain')}
-          onActionPress={() => load('refresh')}
+          onActionPress={() => (failed ? reload() : load('refresh'))}
         />
       ) : cards.length === 0 ? (
         <EmptyState icon="leaf-outline" title={t('noComparison')} message={t('seasonSubtitle')} />
@@ -109,7 +110,7 @@ export default function SeasonScreen() {
             return (
               <Pressable
                 key={card.commodityId}
-                style={styles.card}
+                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
                 accessibilityRole="button"
                 onPress={() =>
                   navigation.navigate('Detail', {
@@ -121,37 +122,22 @@ export default function SeasonScreen() {
               >
                 <View style={styles.cardHeader}>
                   <CropBadge name={card.name} size={48} />
-                  <Text style={styles.cardTitle}>
-                    {localName}
-                  </Text>
+                  <Text style={styles.cardTitle}>{localName}</Text>
+                  {diff != null ? <PriceChange value={diff} large /> : null}
                 </View>
-                <View style={styles.periods}>
-                  <View style={styles.period}>
-                    <Text style={styles.meta}>{t('thisPeriod')}</Text>
-                    <Text style={styles.cardLine}>{formatQuotedPrice(card.recentAvg, card.unit, 2)}</Text>
-                    <Text style={styles.meta}>{card.windows.recent.start} – {card.windows.recent.end}</Text>
+                {[
+                  { label: t('thisPeriod'), window: card.windows.recent, avg: card.recentAvg, count: card.recentCount },
+                  { label: t('lastYear'), window: card.windows.lastYear, avg: card.lastYearAvg, count: card.lastYearCount },
+                  ...(card.previousCount > 0 ? [{ label: t('previous30'), window: card.windows.previous, avg: card.previousAvg, count: card.previousCount }] : []),
+                ].map((period) => (
+                  <View key={period.label} style={styles.period}>
+                    <View style={styles.when}>
+                      <Text style={styles.label}>{period.label}</Text>
+                      <Text style={styles.meta}>{formatDateRange(period.window.start, period.window.end, language)}</Text>
+                    </View>
+                    <Text style={period.count ? styles.price : styles.none}>{period.count ? formatQuotedPrice(period.avg, card.unit) : t('noLastYear')}</Text>
                   </View>
-                  <View style={styles.period}>
-                    <Text style={styles.meta}>{t('lastYear')}</Text>
-                    <Text style={styles.cardLine}>{card.lastYearCount > 0 ? formatQuotedPrice(card.lastYearAvg, card.unit, 2) : t('noLastYear')}</Text>
-                    <Text style={styles.meta}>{card.windows.lastYear.start} – {card.windows.lastYear.end}</Text>
-                  </View>
-                </View>
-                {card.previousCount > 0 ? (
-                  <Text style={styles.meta}>
-                    {t('previous30')} · {formatQuotedPrice(card.previousAvg, card.unit, 2)} · {card.windows.previous.start} – {card.windows.previous.end}
-                  </Text>
-                ) : null}
-                {diff != null ? (
-                  <Text style={[styles.diff, diff < 0 && styles.diffDown]}>
-                    {t('difference')}: {formatQuotedPrice(Math.abs(diff), card.unit)}{' '}
-                    {diff > 0 ? t('upLabel') : diff < 0 ? t('downLabel') : t('sameLabel')}
-                  </Text>
-                ) : null}
-                <Text style={styles.meta}>
-                  {t('recordedDays')}: {card.recentCount}
-                  {selectedMarket ? ` · ${localizeMarketName(selectedMarket.name, t)}` : ''}
-                </Text>
+                ))}
               </Pressable>
             );
           })}
@@ -162,47 +148,39 @@ export default function SeasonScreen() {
 }
 
 const styles = StyleSheet.create({
-  periods: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginVertical: theme.spacing.sm },
-  period: { flexGrow: 1, flexBasis: '45%', backgroundColor: theme.colors.cultured, borderRadius: theme.radii.sm, padding: theme.spacing.sm },
   card: {
     backgroundColor: theme.colors.paper,
-    borderRadius: theme.radii.md,
+    borderRadius: theme.radii.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
     marginBottom: theme.spacing.md,
   },
+  pressed: { backgroundColor: theme.colors.cultured },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.sm,
+    gap: theme.spacing.md,
     marginBottom: theme.spacing.sm,
   },
   cardTitle: {
     flex: 1,
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.lg,
-    color: theme.colors.forest,
-  },
-  cardLine: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.md,
+    lineHeight: 34,
     color: theme.colors.eerieBlack,
-    lineHeight: 28,
   },
-  diff: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.salmonPink,
-    marginTop: theme.spacing.xs,
+  period: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm,
   },
-  diffDown: {
-    color: theme.colors.bittersweet,
-  },
-  meta: {
-    fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.sonicSilver,
-    marginTop: theme.spacing.sm,
-  },
+  when: { flex: 1 },
+  label: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack },
+  price: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.md, lineHeight: 28, color: theme.colors.eerieBlack },
+  none: { maxWidth: '45%', fontFamily: theme.fontFamily.regular, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.sonicSilver, textAlign: 'right' },
+  meta: { fontFamily: theme.fontFamily.regular, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.sonicSilver },
 });

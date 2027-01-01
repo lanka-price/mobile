@@ -10,6 +10,7 @@ const ALIASES: Array<{ match: RegExp; slug: string }> = [
   { match: /\bcapsicum\b|\bbell pepper\b/i, slug: 'capsicum' },
   { match: /\bgreen\s*chill?i\b/i, slug: 'green-chilli' },
   { match: /\bdried\s*chill?i\b/i, slug: 'dried-chilli' },
+  { match: /\bchill?i\b/i, slug: 'green-chilli' },
   { match: /\bbig\s*onion\b/i, slug: 'big-onion' },
   { match: /\bred\s*onion\b/i, slug: 'red-onion' },
   { match: /\bonion\b/i, slug: 'big-onion' },

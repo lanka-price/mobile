@@ -66,7 +66,7 @@ export default function App() {
       <I18nProvider>
         <MarketProvider>
           <NavigationContainer theme={navTheme}>
-            <StatusBar style="dark" />
+            <StatusBar style="light" />
             <RootNavigator />
           </NavigationContainer>
           {!bootDone ? <BootSplash onFinish={finishBoot} /> : null}

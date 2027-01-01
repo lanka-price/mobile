@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
@@ -9,12 +9,14 @@ import StatBox from '../components/StatBox';
 import { ForecastStatus } from '../components/charts/ForecastStatus';
 import PriceAreaChart from '../components/charts/PriceAreaChart';
 import { useSeriesForecast } from '../forecast/useSeriesForecast';
+import PriceChange from '../components/PriceChange';
+import Segments from '../components/Segments';
 import { PriceListSkeleton } from '../components/Motion';
 import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
 import { fetchHistory, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
-import { formatFullDate, formatPrice, formatQuotedPrice, isStalePrice, priceStats } from '../utils/format';
+import { formatDateRange, formatFullDate, formatPrice, formatQuotedPrice, isStalePrice, priceStats } from '../utils/format';
 import StaleBanner from '../components/StaleBanner';
 import type { Price } from '../types/db';
 import type { RootStackParamList } from '../navigation/types';
@@ -25,7 +27,7 @@ import { localizeMarketName } from '../i18n/marketNames';
 const WINDOWS = [
   { days: 30, label: 'window30' },
   { days: 90, label: 'window90' },
-  { days: 365, label: 'window365' },
+  { days: 365, label: 'year1' },
 ] as const;
 
 export default function DetailScreen() {
@@ -33,7 +35,7 @@ export default function DetailScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { commodityId, commodityName, marketName } = route.params;
   const { t, language } = useI18n();
-  const { markets, marketId, ready, select } = useMarket();
+  const { markets, marketId, ready, failed, select, reload } = useMarket();
 
   const [windowDays, setWindowDays] = useState<30 | 90 | 365>(30);
   const [history, setHistory] = useState<Price[]>([]);
@@ -86,11 +88,17 @@ export default function DetailScreen() {
     [commodityId, marketId, windowDays]
   );
 
+  const shownMarket = useRef(marketId);
+
   useEffect(() => {
     if (!ready) return;
-    setHistory([]);
-    setSeason(null);
-    setSeasonError(false);
+    // A new period keeps the old chart on screen until its prices arrive. Another market's prices must not stay.
+    if (shownMarket.current !== marketId) {
+      shownMarket.current = marketId;
+      setHistory([]);
+      setSeason(null);
+      setSeasonError(false);
+    }
     setLoading(true);
     load('load');
     return () => { requestVersion.current += 1; };
@@ -113,12 +121,10 @@ export default function DetailScreen() {
   ] : [];
 
   return (
-    <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={() => load('refresh')} showTopBar={false}>
+    <Screen edges={['bottom', 'left', 'right']} refreshing={refreshing} onRefresh={() => (failed ? reload() : load('refresh'))} showTopBar={false}>
       <View style={styles.headerRow}>
-        <CropBadge name={commodityName} size={56} />
+        <CropBadge name={commodityName} size={72} />
         <View style={styles.headerText}>
-          <Text style={styles.heading}>{localizedName}</Text>
-          {localizedName !== commodityName ? <Text style={styles.original}>{commodityName}</Text> : null}
           <Text style={styles.subheading}>
             {[
               selectedMarket ? localizeMarketName(selectedMarket.name, t) : null,
@@ -127,15 +133,19 @@ export default function DetailScreen() {
               .filter(Boolean)
               .join(', ')}
           </Text>
+          {latest ? (
+            <>
+              <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit)}</Text>
+              <Text style={styles.lastPriceMeta}>{formatFullDate(latest.date, language)}</Text>
+            </>
+          ) : <Text style={styles.latest}>{localizedName}</Text>}
         </View>
       </View>
 
-      {latest ? (
-        <View style={styles.priceBlock}>
-          <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit)}</Text>
-          <Text style={styles.lastPriceMeta}>
-            {t('lastPriceLabel', 'Last price')}: {formatFullDate(latest.date, language)}
-          </Text>
+      {change != null ? (
+        <View style={styles.changeRow}>
+          <Text style={styles.changeLabel}>{t('sinceLastMarket')}</Text>
+          <PriceChange value={change} large />
         </View>
       ) : null}
 
@@ -143,49 +153,31 @@ export default function DetailScreen() {
 
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
 
-      <View style={styles.windowRow}>
-        {WINDOWS.map((item) => {
-          const active = windowDays === item.days;
-          return (
-            <Pressable
-              key={item.days}
-              onPress={() => setWindowDays(item.days)}
-              style={[styles.pill, active && styles.pillActive]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-            >
-              <Text style={[styles.pillText, active && styles.pillTextActive]}>{t(item.label)}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Segments
+        value={windowDays}
+        onChange={setWindowDays}
+        options={WINDOWS.map((item) => ({ value: item.days, label: t(item.label) }))}
+      />
 
       {loading && history.length === 0 ? (
         <PriceListSkeleton />
-      ) : error && history.length === 0 ? (
+      ) : (error || failed) && history.length === 0 ? (
         <EmptyState
           icon="cloud-offline-outline"
           title={t('loadFailed')}
           message={t('pullToRetry')}
           actionLabel={t('tryAgain')}
-          onActionPress={() => load('refresh')}
+          onActionPress={() => (failed ? reload() : load('refresh'))}
         />
       ) : history.length === 0 ? (
         <EmptyState icon="bar-chart-outline" title={t('noHistory')} message={t('officialNote')} />
       ) : (
-        <>
+        <View style={loading && styles.waiting}>
           <View style={styles.statsRow}>
             <StatBox label={t('lowestPrice')} value={formatPrice(stats.low)} />
             <StatBox label={t('averagePrice')} value={formatPrice(stats.avg)} color={theme.colors.leafGreen} />
             <StatBox label={t('highestPrice')} value={formatPrice(stats.high)} />
           </View>
-
-          {change != null ? (
-            <Text style={styles.change}>
-              {t('sinceLastMarket')}: {formatQuotedPrice(Math.abs(change), unit)}{' '}
-              {change > 0 ? t('upLabel') : change < 0 ? t('downLabel') : t('sameLabel')}
-            </Text>
-          ) : null}
 
           <View style={styles.card}>
             <View style={styles.chartHeader}>
@@ -225,11 +217,12 @@ export default function DetailScreen() {
           <View style={styles.seasonCard}>
             <Text style={styles.seasonTitle}>{t('seasonTitle')}</Text>
             {periods.map((period) => (
-              <View key={period.start}>
-                <Text style={styles.seasonBody}>{period.label} · {period.count ? formatQuotedPrice(period.avg, unit, 2) : t('noLastYear')}</Text>
-                <Text style={styles.seasonNote}>
-                  {period.start} – {period.end}{period.count ? ` · ${period.count} ${t('priceReports')}` : ''}
-                </Text>
+              <View key={period.start} style={styles.seasonRow}>
+                <View style={styles.seasonWhen}>
+                  <Text style={styles.seasonLabel}>{period.label}</Text>
+                  <Text style={styles.seasonNote}>{formatDateRange(period.start, period.end, language)}</Text>
+                </View>
+                <Text style={period.count ? styles.seasonPrice : styles.seasonNone}>{period.count ? formatQuotedPrice(period.avg, unit) : t('noLastYear')}</Text>
               </View>
             ))}
             {!season ? <Text style={styles.seasonNote}>{t(seasonError ? 'loadFailed' : 'loadingComparison')}</Text> : null}
@@ -250,10 +243,10 @@ export default function DetailScreen() {
               })
             }
           >
-            <Ionicons name="chatbubble-ellipses-outline" size={20} color={theme.colors.paper} />
+            <MaterialCommunityIcons name="chat-question" size={26} color={theme.colors.paper} />
             <Text style={styles.askButtonText}>{t('askAboutPriceButton')}</Text>
           </Pressable>
-        </>
+        </View>
       )}
 
     </Screen>
@@ -269,20 +262,6 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.xs,
   },
   headerText: { flex: 1 },
-  heading: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    lineHeight: 32,
-    color: theme.colors.forest,
-  },
-  original: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.sonicSilver,
-  },
-  priceBlock: {
-    marginBottom: theme.spacing.sm,
-  },
   latest: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xxl,
@@ -302,51 +281,31 @@ const styles = StyleSheet.create({
     color: theme.colors.onyx,
     marginTop: 2,
   },
-  honest: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.sonicSilver,
-    lineHeight: 20,
-    marginBottom: theme.spacing.md,
-  },
-  windowRow: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-  },
-  pill: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  pillActive: {
-    backgroundColor: theme.colors.cultured,
-    borderColor: theme.colors.forest,
-  },
-  pillText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.davysGray,
-  },
-  pillTextActive: {
-    fontFamily: theme.fontFamily.bold,
-    color: theme.colors.forest,
-  },
+  // The 1 px gaps let the border colour show through as dividers.
   statsRow: {
     flexDirection: 'row',
-    gap: theme.spacing.sm,
+    gap: 1,
+    backgroundColor: theme.colors.border,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.radii.lg,
+    overflow: 'hidden',
     marginBottom: theme.spacing.md,
   },
-  change: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.eerieBlack,
+  waiting: { opacity: 0.5 },
+  changeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
     marginBottom: theme.spacing.md,
+  },
+  changeLabel: {
+    flex: 1,
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 24,
+    color: theme.colors.onyx,
   },
   card: {
     backgroundColor: theme.colors.paper,
@@ -378,29 +337,55 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.cultured,
   },
   seasonCard: {
-    backgroundColor: theme.colors.cultured,
-    borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.lg,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     padding: theme.spacing.md,
     marginBottom: theme.spacing.md,
   },
   seasonTitle: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.lg,
-    color: theme.colors.eerieBlack,
-    marginBottom: theme.spacing.xs,
-  },
-  seasonBody: {
-    fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.md,
+    lineHeight: 30,
     color: theme.colors.eerieBlack,
+  },
+  seasonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingVertical: theme.spacing.sm,
+    marginTop: theme.spacing.xs,
+  },
+  seasonWhen: { flex: 1 },
+  seasonLabel: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 26,
+    color: theme.colors.eerieBlack,
+  },
+  seasonPrice: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.md,
     lineHeight: 28,
+    color: theme.colors.eerieBlack,
+  },
+  seasonNone: {
+    flexShrink: 1,
+    maxWidth: '45%',
+    fontFamily: theme.fontFamily.regular,
+    fontSize: theme.fontSize.xs,
+    lineHeight: 22,
+    color: theme.colors.sonicSilver,
+    textAlign: 'right',
   },
   seasonNote: {
     fontFamily: theme.fontFamily.regular,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
-    lineHeight: 24,
-    marginTop: theme.spacing.sm,
+    fontSize: theme.fontSize.xs,
+    lineHeight: 22,
+    color: theme.colors.sonicSilver,
   },
   askButton: {
     flexDirection: 'row',

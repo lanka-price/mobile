@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 
@@ -25,12 +25,12 @@ export default function NewsCard({ item, onPress }: NewsCardProps) {
   const getCategoryConfig = (category: NewsItem['category']) => {
     switch (category) {
       case 'weather':
-        return { icon: 'partly-sunny-outline', color: theme.colors.sandyBrown, labelKey: 'categoryWeather' };
+        return { icon: 'weather-partly-rainy', color: theme.colors.sandyBrown, labelKey: 'categoryWeather' };
       case 'crop':
-        return { icon: 'leaf-outline', color: theme.colors.oceanGreen, labelKey: 'categoryCrop' };
+        return { icon: 'sprout', color: theme.colors.oceanGreen, labelKey: 'categoryCrop' };
       case 'market':
       default:
-        return { icon: 'trending-up-outline', color: theme.colors.salmonPink, labelKey: 'categoryMarket' };
+        return { icon: 'storefront', color: theme.colors.salmonPink, labelKey: 'categoryMarket' };
     }
   };
 
@@ -44,8 +44,8 @@ export default function NewsCard({ item, onPress }: NewsCardProps) {
       accessibilityRole={onPress ? "link" : undefined}
     >
       <View style={styles.header}>
-        <View style={[styles.badge, { backgroundColor: config.color + '20' }]}>
-          <Ionicons name={config.icon as any} size={14} color={config.color} />
+        <View style={styles.badge}>
+          <MaterialCommunityIcons name={config.icon as 'sprout'} size={18} color={config.color} />
           <Text style={[styles.badgeText, { color: config.color }]}>
             {t(config.labelKey)}
           </Text>
@@ -83,7 +83,6 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
     marginBottom: theme.spacing.md,
-    ...theme.shadows.card,
   },
   urgentCard: {
     borderColor: theme.colors.bittersweet,
@@ -103,10 +102,7 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: 2,
-    borderRadius: theme.radii.sm,
+    gap: theme.spacing.xs,
   },
   badgeText: {
     fontFamily: theme.fontFamily.semibold,

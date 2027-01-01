@@ -154,7 +154,6 @@ export default function PriceAreaChart({
 
   return (
     <View style={styles.wrap} onLayout={(event) => setWidth(Math.round(event.nativeEvent.layout.width))}>
-      {!compact && !showCoverage && !full ? <Text style={styles.caption}>{t('chartHistoryCaption')}</Text> : null}
       {week && !full ? (
         <>
           <Text style={styles.weekTitle}>{t('forecastUntil').replace('{date}', formatFullDate(week.targetDate!, language))} · Rs/{displayUnit(unit)}</Text>

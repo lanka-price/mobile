@@ -18,10 +18,7 @@ export default function SectionHeader({
 }: SectionHeaderProps) {
   return (
     <View style={[styles.row, style]}>
-      <View style={styles.titleWrap}>
-        <View style={styles.titleBar} />
-        <Text style={styles.title} accessibilityRole="header">{title}</Text>
-      </View>
+      <Text style={styles.title} accessibilityRole="header">{title}</Text>
       {onActionPress ? (
         <Pressable
           onPress={onActionPress}
@@ -48,25 +45,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    marginTop: theme.spacing.md,
+    marginTop: theme.spacing.lg,
     marginBottom: theme.spacing.sm,
-  },
-  titleWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  titleBar: {
-    width: 4,
-    height: 20,
-    borderRadius: 2,
-    backgroundColor: theme.colors.salmonPink,
   },
   title: {
     flex: 1,
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.lg,
+    lineHeight: 34,
     color: theme.colors.eerieBlack,
   },
   action: {
@@ -74,9 +60,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: theme.spacing.sm,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
   },
   actionLabel: {
     flexShrink: 1,

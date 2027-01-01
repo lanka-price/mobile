@@ -11,9 +11,11 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../theme/theme';
 import { useI18n } from '../../i18n/I18nContext';
+import Segments from '../Segments';
 import CheckboxList from '../CheckboxList';
 import DropdownSelect from '../DropdownSelect';
 import PriceAreaChart, { SERIES_COLORS, type ChartSeries } from './PriceAreaChart';
@@ -33,7 +35,7 @@ export type CompareMode = 'crops' | 'markets';
 const WINDOWS = [
   { days: 30, key: 'window30' },
   { days: 90, key: 'window90' },
-  { days: 365, key: 'window365' },
+  { days: 365, key: 'year1' },
 ] as const;
 
 export default function CompareChartScreen({
@@ -166,6 +168,7 @@ export default function CompareChartScreen({
         },
       ]}
     >
+      <StatusBar style="dark" />
       <View style={styles.topRow}>
         <Pressable onPress={() => navigation.goBack()} style={styles.closeButton} accessibilityRole="button" accessibilityLabel={t('close', 'Close')}>
           <Ionicons name="chevron-back" size={22} color={theme.colors.forest} />
@@ -177,40 +180,19 @@ export default function CompareChartScreen({
 
       <View style={[styles.workspace, wide && styles.workspaceWide]}>
         <ScrollView style={wide ? styles.sidebar : styles.filters} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-          <View style={styles.modeRow}>
-            {(['crops', 'markets'] as const).map((key) => {
-              const active = mode === key;
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => setMode(key)}
-                  style={[styles.modePill, active && styles.modePillActive]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text style={[styles.modeText, active && styles.modeTextActive]}>
-                    {key === 'crops' ? t('compareCrops', 'Compare crops') : t('compareMarkets', 'Compare markets')}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <View style={styles.windowRow}>
-            {WINDOWS.map((item) => {
-              const active = windowDays === item.days;
-              return (
-                <Pressable
-                  key={item.days}
-                  onPress={() => setWindowDays(item.days)}
-                  accessibilityRole="button" accessibilityState={{ selected: active }}
-                  style={[styles.windowPill, active && styles.windowPillActive]}
-                >
-                  <Text style={[styles.windowText, active && styles.windowTextActive]}>{t(item.key)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Segments
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'crops', label: t('compareCrops', 'Compare crops') },
+              { value: 'markets', label: t('compareMarkets', 'Compare markets') },
+            ]}
+          />
+          <Segments
+            value={windowDays}
+            onChange={setWindowDays}
+            options={WINDOWS.map((item) => ({ value: item.days, label: t(item.key) }))}
+          />
 
           {mode === 'crops' ? (
             <CheckboxList
@@ -312,61 +294,6 @@ const styles = StyleSheet.create({
   filters: { flexGrow: 0, flexShrink: 1, maxHeight: '45%' },
   chartPane: { flex: 1, minWidth: 0 },
   chartPaneContent: { paddingBottom: theme.spacing.sm, gap: theme.spacing.sm },
-  modeRow: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
-  },
-  modePill: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    backgroundColor: theme.colors.cultured,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing.sm,
-  },
-  modePillActive: {
-    backgroundColor: theme.colors.forest,
-    borderColor: theme.colors.forest,
-  },
-  modeText: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.davysGray,
-    textAlign: 'center',
-  },
-  modeTextActive: {
-    color: theme.colors.paper,
-  },
-  windowRow: {
-    flexDirection: 'row',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
-  },
-  windowPill: {
-    flex: 1,
-    paddingHorizontal: theme.spacing.xs,
-    minHeight: 40,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
-    justifyContent: 'center',
-  },
-  windowPillActive: {
-    backgroundColor: theme.colors.eerieBlack,
-  },
-  windowText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.davysGray,
-    textAlign: 'center',
-  },
-  windowTextActive: {
-    fontFamily: theme.fontFamily.bold,
-    color: theme.colors.paper,
-  },
   chartCard: {
     flexGrow: 1,
     borderRadius: theme.radii.lg,

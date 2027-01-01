@@ -269,7 +269,7 @@ export default function AskAboutPriceScreen() {
               {!hasPrice ? (
                 <View style={styles.intro}>
                   <View style={styles.introIcon}>
-                    <Ionicons name="leaf-outline" size={26} color={theme.colors.forest} />
+                    <Ionicons name="leaf" size={26} color={theme.colors.forest} />
                   </View>
                   <Text accessibilityRole="header" style={styles.introTitle}>{t(cropHelp ? 'askCropHelpTitle' : 'askTitleGeneral')}</Text>
                   {cropHelp ? <Text style={styles.contextSubtitle}>{t('askCropHelpInstructions')}</Text> : null}
@@ -367,7 +367,7 @@ export default function AskAboutPriceScreen() {
         ) : null}
         <View style={styles.inputRow}>
           <Pressable onPress={choosePhoto} disabled={busy} accessibilityRole="button" accessibilityLabel={t('askPhoto')} style={styles.photoButton}>
-            <Ionicons name="image-outline" size={22} color={theme.colors.forest} />
+            <Ionicons name="image" size={24} color={theme.colors.forest} />
           </Pressable>
           {flags.stt ? (
             <Pressable
@@ -423,7 +423,7 @@ export default function AskAboutPriceScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('askSend')}
           >
-            <Ionicons name="send-outline" size={21} color={theme.colors.paper} />
+            <Ionicons name="send" size={21} color={theme.colors.paper} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>

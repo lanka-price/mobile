@@ -52,10 +52,10 @@ export function SkeletonBlock({ height }: { height: number }) {
 export function PriceListSkeleton() {
   return (
     <View>
-      <SkeletonBlock height={86} />
-      <SkeletonBlock height={86} />
-      <SkeletonBlock height={86} />
-      <SkeletonBlock height={86} />
+      <SkeletonBlock height={64} />
+      <SkeletonBlock height={64} />
+      <SkeletonBlock height={64} />
+      <SkeletonBlock height={64} />
     </View>
   );
 }
@@ -63,8 +63,8 @@ export function PriceListSkeleton() {
 const styles = StyleSheet.create({
   block: {
     width: '100%',
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
+    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.border,
     marginBottom: theme.spacing.sm,
   },
 });

@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, type CompositeNavigationProp } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
+import ScreenIntro from '../components/ScreenIntro';
 import SectionHeader from '../components/SectionHeader';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
@@ -179,16 +178,10 @@ export default function HomeScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
-      <View style={styles.hero}>
-        <Image source={require('../../assets/market-highlands.webp')} style={styles.heroImage} contentFit="cover" contentPosition="right" accessible={false} />
-        <LinearGradient colors={[theme.colors.forest, theme.colors.forestShade, theme.colors.forestFade]} locations={[0, 0.65, 1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
-        <Text accessibilityRole="header" style={styles.heading}>{t('homeWholesale')}</Text>
-        <Text style={styles.subheading}>
-          {recordedDate
-            ? t('recordedOn').replace('{date}', formatFullDate(recordedDate, language))
-            : t('officialNote')}
-        </Text>
-      </View>
+      <ScreenIntro
+        title={t('homeWholesale')}
+        description={recordedDate ? t('recordedOn').replace('{date}', formatFullDate(recordedDate, language)) : t('officialNote')}
+      />
       <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
       {stale && recordedDate ? <StaleBanner date={recordedDate} compact /> : null}
 
@@ -199,14 +192,12 @@ export default function HomeScreen() {
         accessibilityLabel={t('homeCropHelp')}
         accessibilityHint={t('homeCropHelpDetail')}
       >
-        <View style={styles.askIcon}>
-          <Ionicons name="leaf-outline" size={23} color={theme.colors.forest} />
-        </View>
+        <MaterialCommunityIcons name="sprout" size={36} color={theme.colors.forest} />
         <View style={styles.askCopy}>
           <Text style={styles.askTitle}>{t('homeCropHelp')}</Text>
           <Text style={styles.askBody}>{t('homeCropHelpDetail')}</Text>
         </View>
-        <Ionicons name="chevron-forward" size={19} color={theme.colors.forest} />
+        <Ionicons name="chevron-forward" size={22} color={theme.colors.forest} />
       </Pressable>
 
       <EngagementBannerSlot enablePush={flags.push} />
@@ -214,21 +205,22 @@ export default function HomeScreen() {
 
       {loading && !board ? (
         <PriceListSkeleton />
-      ) : error && !board ? (
+      ) : (error || failed) && !board ? (
         <EmptyState
           icon="cloud-offline-outline"
           title={t('loadFailed')}
           message={t('pullToRetry')}
           actionLabel={t('tryAgain')}
-          onActionPress={() => loadBoard('refresh')}
+          onActionPress={() => (failed ? reload() : loadBoard('refresh'))}
         />
-      ) : failed || quotes.length === 0 ? (
+      ) : quotes.length === 0 ? (
         <EmptyState icon="pricetag-outline" title={t('noMarketPrices')} message={t('officialNote')} />
       ) : (
         <FadeIn>
           {error ? <Text style={styles.inlineError}>{t('loadFailed')}</Text> : null}
           <SectionHeader title={t('todaysHighlights')} actionLabel={t('viewAllPrices')} onActionPress={() => navigation.navigate('Prices')} />
           <Text style={styles.note}>{t('sinceLastMarket')}</Text>
+          <View style={styles.list}>
           {quotes.slice(0, 5).map((quote) => (
             <PriceRow
               key={quote.commodity.id}
@@ -239,6 +231,7 @@ export default function HomeScreen() {
               onPress={() => openDetail(quote)}
             />
           ))}
+          </View>
 
           <SectionHeader title={t('priceHistory')} />
 
@@ -281,30 +274,10 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: {
-    backgroundColor: theme.colors.forest,
-    borderRadius: theme.radii.lg,
-    overflow: 'hidden',
-    minHeight: 133,
-    justifyContent: 'center',
-    padding: theme.spacing.xl,
-    marginBottom: theme.spacing.lg,
-  },
-  heroImage: StyleSheet.absoluteFill,
-  heading: {
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    lineHeight: 37,
-    color: theme.colors.paper,
-    maxWidth: '86%',
-  },
-  subheading: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    lineHeight: 23,
-    color: theme.colors.white,
-    marginTop: theme.spacing.xs,
-    maxWidth: '84%',
+  list: {
+    marginHorizontal: -theme.spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
   },
   pills: {
     flexDirection: 'row',
@@ -325,14 +298,12 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.sm,
   },
   chartCard: {
-    backgroundColor: theme.colors.white,
-    borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.lg,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: theme.spacing.md,
-    marginTop: theme.spacing.md,
     marginBottom: theme.spacing.md,
-    ...theme.shadows.card,
   },
   chartTitle: {
     fontFamily: theme.fontFamily.bold,
@@ -360,7 +331,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chipActive: {
-    backgroundColor: theme.colors.salmonPink,
+    backgroundColor: theme.colors.forest,
   },
   chipText: {
     fontFamily: theme.fontFamily.medium,
@@ -375,27 +346,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: theme.spacing.md,
-    backgroundColor: theme.colors.cultured,
+    backgroundColor: theme.colors.turmeric,
     borderRadius: theme.radii.lg,
-    padding: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
     minHeight: 72,
-    marginBottom: theme.spacing.lg,
-    ...theme.shadows.card,
+    marginBottom: theme.spacing.sm,
   },
   pressed: { opacity: 0.76 },
-  askIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: theme.colors.paper,
-    borderRadius: theme.radii.md,
-  },
   askCopy: { flex: 1 },
   askTitle: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.sm,
-    lineHeight: 25,
+    fontSize: theme.fontSize.md,
+    lineHeight: 28,
     color: theme.colors.forest,
   },
   askBody: {
@@ -403,6 +366,5 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.xs,
     lineHeight: 23,
     color: theme.colors.onyx,
-    marginTop: theme.spacing.xs,
   },
 });

@@ -10,7 +10,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F7F6F0"
+      "backgroundColor": "#174A33"
     },
     "ios": {
       "supportsTablet": true,
@@ -32,7 +32,7 @@
       "package": "com.lankalk.price",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#F7F6F0",
+        "backgroundColor": "#174A33",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -40,7 +40,7 @@
       "splash": {
         "image": "./assets/splash-icon.png",
         "resizeMode": "contain",
-        "backgroundColor": "#F7F6F0"
+        "backgroundColor": "#174A33"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -73,7 +73,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F7F6F0",
+          "backgroundColor": "#174A33",
           "image": "./assets/splash-icon.png",
           "imageWidth": 180
         }
@@ -81,8 +81,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/icon.png",
-          "color": "#1E3F2E",
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#174A33",
           "defaultChannel": "default"
         }
       ],

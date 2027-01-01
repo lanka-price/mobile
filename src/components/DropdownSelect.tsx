@@ -81,7 +81,7 @@ export default function DropdownSelect({
         <Text style={[styles.triggerText, compact && styles.triggerTextCompact, !selected && styles.placeholder]} numberOfLines={1}>
           {triggerLabel ?? selected?.label ?? placeholder ?? t('selectOption', 'Select')}
         </Text>
-        <Ionicons name="chevron-down" size={compact ? 16 : 18} color={theme.colors.forest} />
+        <Ionicons name="chevron-down" size={compact ? 18 : 24} color={theme.colors.forest} />
       </Pressable>
 
       <Modal
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.spacing.xs,
   },
   trigger: {
-    minHeight: 48,
+    minHeight: 54,
     borderRadius: theme.radii.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
   triggerText: {
     flex: 1,
     fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.sm,
+    fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,
   },
   triggerTextCompact: {

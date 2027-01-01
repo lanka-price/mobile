@@ -1,6 +1,5 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { LeafMark } from './icons/LeafMark';
 import { theme } from '../theme/theme';
@@ -108,16 +107,9 @@ export default function BootSplash({ onFinish }: Props) {
 
   return (
     <Animated.View style={[styles.root, { opacity }]} pointerEvents="auto">
-      <StatusBar style="dark" />
-      <LinearGradient
-        colors={['#EDF2DA', '#F7F6F0', '#FFFFFF']}
-        locations={[0, 0.45, 1]}
-        style={StyleSheet.absoluteFill}
-      />
-      <View style={styles.halo} />
+      <StatusBar style="light" />
       <View style={styles.center}>
         <View style={styles.markWrap}>
-          <Animated.View style={[styles.glow, { opacity: leafGlow, transform: [{ scale: leafScale }] }]} />
           <Animated.View style={{ transform: [{ scale: leafScale }] }}>
             <LeafMark size={72} />
           </Animated.View>
@@ -138,14 +130,7 @@ const styles = StyleSheet.create({
     zIndex: 100,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: theme.colors.white,
-  },
-  halo: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: 'rgba(31, 122, 77, 0.08)',
+    backgroundColor: theme.colors.forest,
   },
   center: {
     alignItems: 'center',
@@ -158,17 +143,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: theme.spacing.xl,
   },
-  glow: {
-    position: 'absolute',
-    width: 112,
-    height: 112,
-    borderRadius: 56,
-    backgroundColor: 'rgba(31, 122, 77, 0.18)',
-  },
   brand: {
     fontFamily: theme.fontFamily.bold,
     fontSize: theme.fontSize.xxl,
-    color: theme.colors.forest,
+    color: theme.colors.paper,
     textAlign: 'center',
     letterSpacing: -0.4,
   },
@@ -176,7 +154,7 @@ const styles = StyleSheet.create({
     marginTop: theme.spacing.sm,
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.onyx,
+    color: theme.colors.cultured,
     textAlign: 'center',
     lineHeight: 24,
   },
@@ -185,6 +163,6 @@ const styles = StyleSheet.create({
     bottom: 48,
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.xs,
-    color: theme.colors.sonicSilver,
+    color: theme.colors.cultured,
   },
 });

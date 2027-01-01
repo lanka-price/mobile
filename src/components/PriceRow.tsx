@@ -1,11 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, StyleProp, ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, StyleProp, ViewStyle, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
 import { formatPrice, formatQuotedPrice } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeMarketName } from '../i18n/marketNames';
 import CropBadge from './icons/CropBadge';
+import PriceChange from './PriceChange';
 
 interface PriceRowProps {
   name: string;
@@ -40,18 +41,12 @@ export default function PriceRow({
   style,
 }: PriceRowProps) {
   const { t } = useI18n();
+  // On very narrow phones the crop name needs the arrow's space.
+  const { width } = useWindowDimensions();
 
   const translationKey = `crop_${name.replace(/\s+/g, '')}`;
   const localizedName = t(translationKey, name);
 
-  const isUp = (trend ?? 0) > 0;
-  const isDown = (trend ?? 0) < 0;
-  const trendColor = isUp
-    ? theme.colors.oceanGreen
-    : isDown
-      ? theme.colors.bittersweet
-      : theme.colors.davysGray;
-  const trendIcon = isUp ? 'caret-up' : isDown ? 'caret-down' : 'remove-outline';
   const unitLabel = shortUnit(unit);
 
   return (
@@ -60,14 +55,14 @@ export default function PriceRow({
       disabled={!onPress}
       accessibilityRole="button"
       accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${
-        trend == null ? '' : trend > 0 ? `, ${t('upLabel')}` : trend < 0 ? `, ${t('downLabel')}` : `, ${t('sameLabel')}`
+        !trend ? '' : `, ${formatPrice(Math.abs(trend))} ${t(trend > 0 ? 'upLabel' : 'downLabel')}`
       }`}
-      style={({ pressed }) => [styles.rowCard, theme.shadows.card, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed, style]}
     >
       <CropBadge name={name} size={48} />
 
       <View style={styles.mainInfo}>
-        <Text style={styles.cropTitle} numberOfLines={1}>
+        <Text style={styles.cropTitle} numberOfLines={3}>
           {localizedName}
         </Text>
         {showMarket && marketName ? (
@@ -84,21 +79,12 @@ export default function PriceRow({
       <View style={styles.priceSection}>
         <Text style={styles.priceMain} numberOfLines={1}>
           {formatPrice(priceAvg)}
+          {unitLabel ? <Text style={styles.unitText}>/{unitLabel}</Text> : null}
         </Text>
-        <View style={styles.priceMeta}>
-          {unitLabel ? <Text style={styles.unitText} numberOfLines={1}>/{unitLabel}</Text> : null}
-          {trend != null ? (
-            <View style={[styles.trendPill, { backgroundColor: `${trendColor}1A` }]}>
-              <Ionicons name={trendIcon as 'caret-up'} size={10} color={trendColor} />
-              <Text style={[styles.trendText, { color: trendColor }]}>
-                {isUp ? t('upLabel') : isDown ? t('downLabel') : t('sameLabel')}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        {trend != null ? <PriceChange value={trend} /> : null}
       </View>
 
-      {onPress ? (
+      {onPress && width >= 360 ? (
         <Ionicons name="chevron-forward" size={18} color={theme.colors.spanishGray} style={styles.chevron} />
       ) : null}
     </Pressable>
@@ -106,21 +92,19 @@ export default function PriceRow({
 }
 
 const styles = StyleSheet.create({
-  rowCard: {
+  // Edge to edge with a thin line between crops, like the printed market sheet.
+  row: {
     backgroundColor: theme.colors.paper,
-    borderRadius: theme.radii.md,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm + 2,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: theme.spacing.sm + 2,
-    gap: theme.spacing.sm,
+    gap: theme.spacing.md,
     minHeight: 72,
   },
   pressed: {
-    opacity: 0.88,
     backgroundColor: theme.colors.cultured,
   },
   mainInfo: {
@@ -131,7 +115,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cropTitle: {
-    fontFamily: theme.fontFamily.bold,
+    fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,
     lineHeight: 26,
@@ -154,37 +138,19 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     alignItems: 'flex-end',
     justifyContent: 'center',
-    maxWidth: '42%',
+    maxWidth: '55%',
   },
   priceMain: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.md,
-    lineHeight: 26,
-    color: theme.colors.forest,
+    fontSize: 20,
+    lineHeight: 28,
+    color: theme.colors.eerieBlack,
     textAlign: 'right',
-  },
-  priceMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.xs,
-    marginTop: 2,
   },
   unitText: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.xs,
     color: theme.colors.sonicSilver,
-  },
-  trendPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 1,
-    borderRadius: theme.radii.sm,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  trendText: {
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs,
   },
   chevron: {
     flexGrow: 0,

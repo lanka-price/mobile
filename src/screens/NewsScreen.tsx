@@ -99,7 +99,7 @@ function LegacyNewsScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => load('refresh')}>
-      <ScreenIntro icon="newspaper-outline" title={t('newsTitle')} description={t('newsHonest')} />
+      <ScreenIntro title={t('newsTitle')} description={t('newsHonest')} />
 
       <View style={styles.pills}>
         {categories.map((category) => {
@@ -168,15 +168,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.md,
     paddingVertical: theme.spacing.sm,
     borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
+    backgroundColor: theme.colors.paper,
     borderWidth: 1,
     borderColor: theme.colors.border,
     minHeight: 44,
     justifyContent: 'center',
   },
   pillActive: {
-    backgroundColor: theme.colors.salmonPink,
-    borderColor: theme.colors.salmonPink,
+    backgroundColor: theme.colors.forest,
+    borderColor: theme.colors.forest,
   },
   pillText: {
     fontFamily: theme.fontFamily.medium,

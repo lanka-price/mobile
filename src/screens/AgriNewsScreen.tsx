@@ -50,7 +50,7 @@ export default function AgriNewsScreen() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => load('refresh')}>
-      <ScreenIntro icon="newspaper-outline" title={t('agriNewsTitle')} description={t('agriNewsIntro')} />
+      <ScreenIntro title={t('agriNewsTitle')} description={t('agriNewsIntro')} />
       {loading && items.length === 0 ? (
         <PriceListSkeleton />
       ) : error && items.length === 0 ? (

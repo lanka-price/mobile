@@ -19,6 +19,8 @@ export const KEY_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as cons
 
 export const MODELED_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as const;
 
+const LOCALE = { en: 'en-GB', si: 'si-LK', ta: 'ta-LK' } as const;
+
 /** Storage may say `Rs/kg` or `Rs./kg`. The screen shows the measure once. */
 export function displayUnit(unit?: string | null): string {
   if (!unit) return 'kg';
@@ -45,17 +47,18 @@ export function formatPriceCompact(value: number | null | undefined): string {
   return `Rs ${Math.round(value).toLocaleString()}/kg`;
 }
 
-export function formatDateLabel(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+/** "1 Dec – 30 Dec 2026" in the farmer's language. */
+export function formatDateRange(start: string, end: string, language: 'en' | 'si' | 'ta' = 'en'): string {
+  const locale = LOCALE[language];
+  const from = new Date(`${start}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  const to = new Date(`${end}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${from} – ${to}`;
 }
 
 export function formatFullDate(iso: string, language: 'en' | 'si' | 'ta' = 'en'): string {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return '';
-  const locale = language === 'si' ? 'si-LK' : language === 'ta' ? 'ta-LK' : 'en-GB';
-  return d.toLocaleDateString(locale, {
+  return d.toLocaleDateString(LOCALE[language], {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

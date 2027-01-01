@@ -39,11 +39,11 @@ export default function Screen({
   const { t } = useI18n();
 
   return (
-    <SafeAreaView style={styles.safe} edges={edges}>
+    <SafeAreaView style={[styles.safe, showTopBar && styles.safeTop]} edges={edges}>
       {showTopBar && (
         <View style={styles.topBar}>
           <View style={styles.brandRow}>
-            <LeafMark size={22} />
+            <LeafMark size={30} />
             <View style={styles.brandCopy}>
               <Text style={styles.brandName} numberOfLines={1}>{t('appName')}</Text>
               <Text style={styles.brandTagline} numberOfLines={2}>{t('tagline')}</Text>
@@ -55,7 +55,7 @@ export default function Screen({
 
       {scroll ? (
         <ScrollView
-          style={styles.flex}
+          style={styles.page}
           contentContainerStyle={[
             styles.content,
             contentContainerStyle,
@@ -75,7 +75,7 @@ export default function Screen({
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.content, styles.flex, contentContainerStyle]}>{children}</View>
+        <View style={[styles.content, styles.page, contentContainerStyle]}>{children}</View>
       )}
     </SafeAreaView>
   );
@@ -94,16 +94,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.white,
   },
-  flex: {
+  /** The header colour continues behind the phone's status bar. */
+  safeTop: {
+    backgroundColor: theme.colors.forest,
+  },
+  page: {
     flex: 1,
+    backgroundColor: theme.colors.white,
   },
   topBar: {
     paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.xs,
-    paddingBottom: theme.spacing.xs,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-    backgroundColor: theme.colors.white,
+    paddingVertical: theme.spacing.sm,
+    backgroundColor: theme.colors.forest,
   },
   brandRow: {
     flexDirection: 'row',
@@ -116,15 +118,15 @@ const styles = StyleSheet.create({
   },
   brandName: {
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.sm,
-    lineHeight: 22,
-    color: theme.colors.eerieBlack,
+    fontSize: theme.fontSize.md,
+    lineHeight: 26,
+    color: theme.colors.paper,
   },
   brandTagline: {
     fontFamily: theme.fontFamily.regular,
     fontSize: theme.fontSize.xs,
     lineHeight: 22,
-    color: theme.colors.sonicSilver,
+    color: theme.colors.cultured,
   },
   content: {
     padding: theme.spacing.lg,

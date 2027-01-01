@@ -186,6 +186,11 @@ test('visible copy does not offer a 7-day forecast', () => {
       assert.equal(banned.test(value), false, `${language}.${key}`);
     }
   }
+  for (const language of ['si', 'ta'] as const) {
+    for (const category of ['Vegetables', 'Fruits', 'Rice', 'Pulses & Condiments', 'Coconuts & Eggs', 'Fish', 'Other']) {
+      assert.ok(TRANSLATIONS[language][`category_${category}`], `${language} ${category}`);
+    }
+  }
   assert.match(TRANSLATIONS.en.seasonSubtitle, /not a prediction/);
   assert.match(TRANSLATIONS.en.notAForecast, /does not guess future prices/);
 });

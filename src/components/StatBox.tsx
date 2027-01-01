@@ -20,8 +20,7 @@ export default function StatBox({ label, value, color = theme.colors.eerieBlack 
 const styles = StyleSheet.create({
   box: {
     flex: 1,
-    backgroundColor: theme.colors.cultured,
-    borderRadius: theme.radii.sm,
+    backgroundColor: theme.colors.paper,
     paddingVertical: theme.spacing.md,
     paddingHorizontal: theme.spacing.sm,
     alignItems: 'center',
@@ -30,7 +29,7 @@ const styles = StyleSheet.create({
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.xs,
     color: theme.colors.sonicSilver,
-    textTransform: 'uppercase',
+    textAlign: 'center',
   },
   value: {
     fontFamily: theme.fontFamily.bold,

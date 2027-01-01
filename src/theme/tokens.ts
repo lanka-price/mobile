@@ -3,12 +3,12 @@
 // import from here instead.
 
 export const colors = {
-  // Warm market-day surfaces aligned with the badge / landscape chart pack.
-  white: '#F7F6F0',
-  /** True white cards / inputs on the cream page (landscape mockups). */
+  // Plain daylight surfaces: text must stay readable outdoors.
+  white: '#F3F5F0',
+  /** True white lists, cards and inputs. */
   paper: '#FFFFFF',
-  cultured: '#EDF2DA',
-  border: '#D7D9C8',
+  cultured: '#E4EDE0',
+  border: '#D5DACF',
 
   eerieBlack: '#292A23',
   onyx: '#3D3E34',
@@ -21,9 +21,10 @@ export const colors = {
   leafGreen: '#1F7A4D',
   primary: '#1F7A4D',
   positive: '#1F7A4D',
-  forest: '#1E3F2E',
-  forestShade: '#1E3F2EF0',
-  forestFade: '#1E3F2E22',
+  forest: '#174A33',
+  forestShade: '#174A33F0',
+  /** Turmeric: only for the crop-help entry, so it stands out from prices. */
+  turmeric: '#FCE9B8',
   badgeGreen: '#539058',
   badgeTile: '#EDF2DA',
   bittersweet: '#B42318',
@@ -60,6 +61,6 @@ export const spacing = {
 
 export const radii = {
   sm: 8, // inputs, small controls, button corners
-  md: 13, // badge tile corners / cards
-  lg: 18, // large surfaces, primary buttons
+  md: 10, // cards, list controls
+  lg: 12, // large surfaces, primary buttons
 } as const;

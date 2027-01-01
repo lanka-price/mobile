@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
 import ScreenIntro from '../components/ScreenIntro';
+import Segments from '../components/Segments';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
 import { PriceListSkeleton } from '../components/Motion';
@@ -22,6 +23,13 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { CompositeNavigationProp } from '@react-navigation/native';
 
 type SortOption = 'default' | 'high-low' | 'low-high';
+/** What vegetable farmers and traders look for first. Everything else keeps its own order after these. */
+const FIRST_CATEGORIES = ['Vegetables', 'Pulses & Condiments', 'Fruits'];
+const categoryRank = (category: string) => {
+  const rank = FIRST_CATEGORIES.indexOf(category);
+  return rank < 0 ? FIRST_CATEGORIES.length : rank;
+};
+
 type PricesNav = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'Prices'>,
   NativeStackNavigationProp<RootStackParamList>
@@ -31,7 +39,7 @@ export default function PricesScreen() {
   const navigation = useNavigation<PricesNav>();
   const insets = useSafeAreaInsets();
   const { t, language } = useI18n();
-  const { markets, marketId, ready, select } = useMarket();
+  const { markets, marketId, ready, failed, select, reload } = useMarket();
 
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [recordedDate, setRecordedDate] = useState<string | null>(null);
@@ -118,17 +126,17 @@ export default function PricesScreen() {
       bucket.push(quote);
       map.set(category, bucket);
     }
-    return [...map.entries()];
+    return [...map.entries()].sort(([a], [b]) => categoryRank(a) - categoryRank(b));
   }, [visible]);
 
   const rows = useMemo(() => {
     const list: Array<{ key: string; kind: 'category'; title: string; count: number } | { key: string; kind: 'quote'; quote: Quote }> = [];
     for (const [category, items] of grouped) {
-      list.push({ key: `cat-${category}`, kind: 'category', title: formatCategory(category), count: items.length });
+      list.push({ key: `cat-${category}`, kind: 'category', title: t(`category_${category}`, formatCategory(category)), count: items.length });
       for (const quote of items) list.push({ key: String(quote.commodity.id), kind: 'quote', quote });
     }
     return list;
-  }, [grouped]);
+  }, [grouped, t]);
 
   return (
     <Screen scroll={false} contentContainerStyle={styles.fill}>
@@ -137,13 +145,13 @@ export default function PricesScreen() {
         keyExtractor={(item) => item.key}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => load('refresh')} tintColor={theme.colors.leafGreen} colors={[theme.colors.leafGreen]} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => (failed ? reload() : load('refresh'))} tintColor={theme.colors.leafGreen} colors={[theme.colors.leafGreen]} />
         }
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 72 }}
         ListHeaderComponent={
-          <View>
-            <ScreenIntro icon="pricetag-outline" title={t('marketPricesTitle')} />
+          <View style={styles.head}>
+            <ScreenIntro title={t('marketPricesTitle')} />
             <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
             <Text style={styles.subheading}>
               {recordedDate
@@ -168,51 +176,37 @@ export default function PricesScreen() {
                 </Pressable>
               ) : null}
             </View>
-            <View style={styles.filterRow}>
-              <View style={styles.sortRow}>
-                {(
-                  [
-                    ['default', 'sortCategory'],
-                    ['high-low', 'sortHigh'],
-                    ['low-high', 'sortLow'],
-                  ] as const
-                ).map(([key, label]) => {
-                  const active = sortOption === key;
-                  return (
-                    <Pressable
-                      key={key}
-                      onPress={() => setSortOption(key)}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: active }}
-                      style={[styles.sortPill, active && styles.sortPillActive]}
-                    >
-                      <Text style={[styles.sortText, active && styles.sortTextActive]}>{t(label)}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+            <Segments
+              value={sortOption}
+              onChange={setSortOption}
+              options={[
+                { value: 'default', label: t('sortCategory') },
+                { value: 'high-low', label: t('sortHigh') },
+                { value: 'low-high', label: t('sortLow') },
+              ]}
+            />
               <Pressable
                 style={styles.compareButton}
                 onPress={() => navigation.navigate('CompareChart', { marketId, marketName: selectedMarket?.name, quotes })}
                 accessibilityRole="button"
                 accessibilityLabel={t('comparePrices')}
               >
+                <MaterialCommunityIcons name="chart-multiple" size={24} color={theme.colors.forest} />
                 <Text style={styles.compareButtonText}>{t('comparePrices')}</Text>
-                <Ionicons name="expand-outline" size={18} color={theme.colors.paper} />
+                <Ionicons name="chevron-forward" size={20} color={theme.colors.forest} />
               </Pressable>
-            </View>
           </View>
         }
         ListEmptyComponent={
           loading && quotes.length === 0 ? (
             <PriceListSkeleton />
-          ) : error && quotes.length === 0 ? (
+          ) : (error || failed) && quotes.length === 0 ? (
             <EmptyState
               icon="cloud-offline-outline"
               title={t('loadFailed')}
               message={t('pullToRetry')}
               actionLabel={t('tryAgain')}
-              onActionPress={() => load('refresh')}
+              onActionPress={() => (failed ? reload() : load('refresh'))}
             />
           ) : (
             <EmptyState
@@ -225,11 +219,8 @@ export default function PricesScreen() {
         renderItem={({ item }) =>
           item.kind === 'category' ? (
             <View style={styles.categoryRow}>
-              <View style={styles.categoryBar} />
               <Text style={styles.categoryTitle}>{item.title}</Text>
-              <View style={styles.categoryCount}>
-                <Text style={styles.categoryCountText}>{item.count}</Text>
-              </View>
+              <Text style={styles.categoryCountText}>{item.count}</Text>
             </View>
           ) : (
             <PriceRow
@@ -254,8 +245,14 @@ export default function PricesScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Price rows run edge to edge; the controls above them keep the page margin.
   fill: {
     flex: 1,
+    padding: 0,
+    paddingBottom: 0,
+  },
+  head: {
+    padding: theme.spacing.lg,
     paddingBottom: 0,
   },
   inlineError: {
@@ -283,31 +280,19 @@ const styles = StyleSheet.create({
     minHeight: 56,
     marginBottom: theme.spacing.sm,
     gap: theme.spacing.sm,
-    ...theme.shadows.card,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-    flexWrap: 'wrap',
   },
   compareButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: theme.spacing.xs,
-    backgroundColor: theme.colors.forest,
-    borderRadius: theme.radii.lg,
+    gap: theme.spacing.sm,
     minHeight: 48,
-    paddingHorizontal: theme.spacing.md,
-    flexGrow: 0,
   },
   compareButtonText: {
-    fontFamily: theme.fontFamily.bold,
+    flex: 1,
+    fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.sm,
-    color: theme.colors.paper,
+    lineHeight: 26,
+    color: theme.colors.forest,
   },
   searchInput: {
     flex: 1,
@@ -315,97 +300,30 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,
     padding: 0,
-  },
-  sortRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    flexShrink: 1,
-  },
-  sortPill: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  sortPillActive: {
-    backgroundColor: theme.colors.salmonPink,
-  },
-  sortText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.davysGray,
-  },
-  sortTextActive: {
-    fontFamily: theme.fontFamily.bold,
-    color: theme.colors.paper,
-  },
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: theme.spacing.sm,
-    marginBottom: theme.spacing.md,
-  },
-  pill: {
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    borderRadius: theme.radii.md,
-    backgroundColor: theme.colors.cultured,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  pillActive: {
-    backgroundColor: theme.colors.salmonPink,
-    borderColor: theme.colors.salmonPink,
-  },
-  pillText: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.davysGray,
-  },
-  pillTextActive: {
-    fontFamily: theme.fontFamily.bold,
-    color: theme.colors.white,
-  },
-  section: {
-    marginTop: theme.spacing.md,
+    paddingBottom: 0,
   },
   categoryRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: theme.spacing.sm,
-    marginTop: theme.spacing.md,
-    marginBottom: theme.spacing.xs + 2,
-  },
-  categoryBar: {
-    width: 4,
-    height: 18,
-    borderRadius: 2,
-    backgroundColor: theme.colors.salmonPink,
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.lg,
+    paddingBottom: theme.spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
   },
   categoryTitle: {
     flex: 1,
     fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.sm,
-    lineHeight: 22,
-    color: theme.colors.eerieBlack,
+    fontSize: theme.fontSize.md,
+    lineHeight: 28,
+    color: theme.colors.forest,
     textTransform: 'capitalize',
   },
-  categoryCount: {
-    minWidth: 24,
-    paddingHorizontal: theme.spacing.xs + 2,
-    paddingVertical: 2,
-    borderRadius: theme.radii.sm,
-    backgroundColor: theme.colors.cultured,
-    alignItems: 'center',
-  },
   categoryCountText: {
-    fontFamily: theme.fontFamily.semibold,
+    fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.xs,
-    color: theme.colors.davysGray,
+    lineHeight: 26,
+    color: theme.colors.sonicSilver,
   },
 });

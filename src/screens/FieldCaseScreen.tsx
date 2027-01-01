@@ -3,7 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Speech from 'expo-speech';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Screen from '../components/Screen';
 import CropBadge from '../components/icons/CropBadge';
 import { VideoCard } from '../ask/VideoCard';
@@ -41,7 +41,7 @@ export default function FieldCaseScreen() {
     <Screen edges={['left', 'right', 'bottom']} showTopBar={false}>
       <View style={styles.scene}>
         <View style={styles.sceneHead}>
-          {item.crop ? <CropBadge name={item.crop} size={64} /> : <Ionicons name={item.prices ? 'cash' : 'shield-checkmark'} size={48} color={theme.colors.forest} />}
+          {item.crop ? <CropBadge name={item.crop} size={64} /> : <MaterialCommunityIcons name={item.prices ? 'cash-multiple' : 'shield-check'} size={52} color={theme.colors.forest} />}
           <Text style={styles.title} accessibilityRole="header">{item.title[language]}</Text>
         </View>
         <Text style={styles.sceneText}>{item.scene[language]}</Text>
