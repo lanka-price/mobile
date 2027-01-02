@@ -71,7 +71,6 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     spices: 'Spices & Tubers',
 
     // Price Screen
-    marketPricesTitle: 'Daily Market Prices',
     selectMarket: 'Select Market',
     allMarkets: 'All Markets',
     pettah: 'Pettah',
@@ -207,6 +206,8 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     cropLabel: 'Crop',
     selectOption: 'Select',
     searchMarkets: 'Search markets',
+    recentMarket: 'Chosen before',
+    allCrops: 'All',
     addCrop: 'Add crop (max 4)',
     addMarket: 'Add market (max 4)',
     guideMin: 'Min',
@@ -442,7 +443,6 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     spices: 'කුළුබඩු සහ අල',
 
     // Price Screen
-    marketPricesTitle: 'දෛනික වෙළඳපොළ මිල ගණන්',
     selectMarket: 'වෙළඳපොළ තෝරන්න',
     allMarkets: 'සියලුම වෙළඳපොළවල්',
     pettah: 'පිටකොටුව',
@@ -706,6 +706,8 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     cropLabel: 'බෝගය',
     selectOption: 'තෝරන්න',
     searchMarkets: 'වෙළඳපොළ සොයන්න',
+    recentMarket: 'කලින් තේරූ',
+    allCrops: 'සියල්ල',
     addCrop: 'බෝගයක් එකතු කරන්න (උපරිම 4)',
     addMarket: 'වෙළඳපොළක් එකතු කරන්න (උපරිම 4)',
     guideMin: 'අඩු',
@@ -940,7 +942,6 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     spices: 'நறுமணப் பொருட்கள் & கிழங்குகள்',
 
     // Price Screen
-    marketPricesTitle: 'நாளாந்த சந்தை விலைகள்',
     selectMarket: 'சந்தையைத் தேர்ந்தெடுக்கவும்',
     allMarkets: 'அனைத்து சந்தைகளும்',
     pettah: 'புறக்கோட்டை',
@@ -1204,6 +1205,8 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
     cropLabel: 'பயிர்',
     selectOption: 'தேர்ந்தெடு',
     searchMarkets: 'சந்தைகளைத் தேடுங்கள்',
+    recentMarket: 'முன்பு தேர்ந்தது',
+    allCrops: 'அனைத்தும்',
     addCrop: 'பயிர் சேர் (அதிகபட்சம் 4)',
     addMarket: 'சந்தை சேர் (அதிகபட்சம் 4)',
     guideMin: 'குறைவு',

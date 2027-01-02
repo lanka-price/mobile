@@ -56,6 +56,7 @@ export default function PriceRow({
     <Pressable
       onPress={onPress}
       disabled={!onPress}
+      android_ripple={{ color: theme.colors.cultured }}
       accessibilityRole="button"
       accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${date ? `, ${formatFullDate(date, language)}` : ''}${
         !trend ? '' : `, ${formatPrice(Math.abs(trend))} ${t(trend > 0 ? 'upLabel' : 'downLabel')}`

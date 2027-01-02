@@ -10,7 +10,7 @@ import { clipExcerpt, usableTable } from './ask/evidence.js';
 import { activityLabelKey, progressPhases, phaseForStep } from './ask/progress.js';
 import { isLocalScript, parseAnswer } from './ask/answerParsing.js';
 import { uniqueLines } from './ask/answers.js';
-import { formatQuotedPrice, isStalePrice } from './utils/format.js';
+import { formatDateRange, formatDay, formatFullDate, formatQuotedPrice, isStalePrice, priceStats } from './utils/format.js';
 import { safeHttpUrl } from './utils/links.js';
 import { formatDuration, youtubeId } from './ask/youtube.js';
 import { cropLabel } from './data/lessons.js';
@@ -67,6 +67,13 @@ test('official badge slugs match common crop names', () => {
   assert.equal(resolveBadgeSlug('Manioc'), 'cassava');
   assert.equal(resolveBadgeSlug('Snake Gourd'), 'snake-gourd');
   assert.equal(resolveBadgeSlug('Snakegourd'), 'snake-gourd');
+  const shownAs: Record<string, string> = {
+    Tomatoes: 'tomato', "Potatoes N'Eliya": 'potato', 'Sweet Potatoes': 'vegetables', 'Green Chillies': 'green-chilli',
+    'Big Onions Local': 'big-onion', 'Red Onions Vedalan': 'red-onion', 'Ash Plantains': 'banana', Betti: 'mango',
+    Mukunuwenna: 'vegetables', 'Nadu 1': 'nadu-rice', 'Raw (Red)': 'rice', 'Dried Sprats': 'dried-fish',
+    'Kelawalla Fish': 'seafood', Thalapath: 'seafood', 'Shrimps(Fresh Fish)': 'prawn', 'Katta (Imported Dried Fish)': 'dried-fish',
+  };
+  for (const [name, slug] of Object.entries(shownAs)) assert.equal(resolveBadgeSlug(name), slug, name);
   assert.equal(resolveBadgeSlug('Bitter Gourd'), 'bitter-gourd');
   assert.equal(resolveBadgeSlug('Ladies Fingers'), 'ladies-fingers');
   assert.equal(resolveBadgeSlug('Ladies Finger'), 'ladies-fingers');
@@ -92,6 +99,21 @@ test('every badge slug resolves to bundled artwork', async () => {
   assert.equal(BADGE_XML['snake-gourd'].includes('<svg'), true);
   assert.equal(BADGE_XML['bitter-gourd'].includes('<svg'), true);
   assert.equal(BADGE_XML['ladies-fingers'].includes('<svg'), true);
+});
+
+test('dates use month and day names in the chosen language', () => {
+  assert.equal(formatFullDate('2026-12-31'), 'Thu, 31 Dec 2026');
+  assert.equal(formatFullDate('2026-12-31', 'si'), 'බ්‍රහස්, 2026 දෙසැ 31');
+  assert.equal(formatFullDate('2026-12-31', 'ta'), 'வியாழன், 31 டிச. 2026');
+  assert.equal(formatFullDate('not a date', 'si'), '');
+  assert.equal(formatDateRange('2025-12-03', '2026-01-01'), '3 Dec – 1 Jan 2026');
+  assert.equal(formatDay('2026-01-05', 'en', 'short'), '5 Jan 26');
+});
+
+test('weekly prices without a low or high still give a lowest and highest', () => {
+  const day = (price_avg: number, price_low: number | null, price_high: number | null) => ({ price_avg, price_low, price_high }) as never;
+  assert.deepEqual(priceStats([day(200, null, null), day(300, null, null)]), { low: 200, high: 300, avg: 250 });
+  assert.deepEqual(priceStats([day(200, 180, 220), day(300, null, null)]), { low: 180, high: 300, avg: 250 });
 });
 
 test('price formatter shows the rupee and the unit once', () => {

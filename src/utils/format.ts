@@ -19,7 +19,27 @@ export const KEY_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as cons
 
 export const MODELED_COMMODITIES = ['Tomato', 'Beans', 'Carrot', 'Capsicum'] as const;
 
-const LOCALE = { en: 'en-GB', si: 'si-LK', ta: 'ta-LK' } as const;
+/** Written out here because many phones have no Sinhala or Tamil date names and fall back to English. */
+const MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  si: ['ජන', 'පෙබ', 'මාර්තු', 'අප්‍රේල්', 'මැයි', 'ජූනි', 'ජූලි', 'අගෝ', 'සැප්', 'ඔක්', 'නොවැ', 'දෙසැ'],
+  ta: ['ஜன.', 'பிப்.', 'மார்.', 'ஏப்.', 'மே', 'ஜூன்', 'ஜூலை', 'ஆக.', 'செப்.', 'அக்.', 'நவ.', 'டிச.'],
+} as const;
+const WEEKDAYS = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  si: ['ඉරිදා', 'සඳුදා', 'අඟහ', 'බදාදා', 'බ්‍රහස්', 'සිකු', 'සෙන'],
+  ta: ['ஞாயிறு', 'திங்கள்', 'செவ்வாய்', 'புதன்', 'வியாழன்', 'வெள்ளி', 'சனி'],
+} as const;
+
+/** "31 Dec", "දෙසැ 31" or "31 டிச.", with the year when asked. */
+export function formatDay(iso: string, language: 'en' | 'si' | 'ta' = 'en', year: 'none' | 'short' | 'full' = 'none'): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const month = MONTHS[language][m - 1];
+  const day = language === 'si' ? `${month} ${d}` : `${d} ${month}`;
+  if (year === 'none') return day;
+  const shown = year === 'short' ? String(y).slice(2) : String(y);
+  return language === 'si' ? `${shown} ${day}` : `${day} ${shown}`;
+}
 
 /** Storage may say `Rs/kg` or `Rs./kg`. The screen shows the measure once. */
 export function displayUnit(unit?: string | null): string {
@@ -49,21 +69,13 @@ export function formatPriceCompact(value: number | null | undefined): string {
 
 /** "1 Dec – 30 Dec 2026" in the farmer's language. */
 export function formatDateRange(start: string, end: string, language: 'en' | 'si' | 'ta' = 'en'): string {
-  const locale = LOCALE[language];
-  const from = new Date(`${start}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
-  const to = new Date(`${end}T00:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
-  return `${from} – ${to}`;
+  return `${formatDay(start, language)} – ${formatDay(end, language, 'full')}`;
 }
 
 export function formatFullDate(iso: string, language: 'en' | 'si' | 'ta' = 'en'): string {
   const d = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString(LOCALE[language], {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return `${WEEKDAYS[language][d.getDay()]}, ${formatDay(iso, language, 'full')}`;
 }
 
 /** A market report older than two days is shown as waiting for the next publication. */
@@ -107,8 +119,11 @@ export function priceStats(prices: Price[]): PeriodStats {
   let sum = 0;
   let count = 0;
   for (const p of prices) {
-    if (p.price_low != null) low = Math.min(low, p.price_low);
-    if (p.price_high != null) high = Math.max(high, p.price_high);
+    // Weekly reports give only an average, so the lowest and highest average stand in.
+    const lowest = p.price_low ?? p.price_avg;
+    const highest = p.price_high ?? p.price_avg;
+    if (lowest != null) low = Math.min(low, lowest);
+    if (highest != null) high = Math.max(high, highest);
     if (p.price_avg != null) {
       sum += p.price_avg;
       count += 1;

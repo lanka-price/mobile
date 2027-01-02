@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type 
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../theme/theme';
-import { displayUnit, formatFullDate, formatQuotedPrice } from '../../utils/format';
+import { displayUnit, formatDay, formatFullDate, formatQuotedPrice } from '../../utils/format';
 import { useI18n } from '../../i18n/I18nContext';
 import type { Forecast } from '../../forecast/types';
 import PriceChange from '../PriceChange';
@@ -106,8 +106,6 @@ export default function PriceAreaChart({
   const includeYear = yearView || earliest.slice(0, 4) !== latest.date!.slice(0, 4);
   const dateWidth = (includeYear ? 74 : 60) * textScale;
   const dateLeft = (at: number) => Math.max(0, Math.min(width - dateWidth, at - dateWidth / 2));
-  const dateText = new Intl.DateTimeFormat(language === 'si' ? 'si-LK' : language === 'ta' ? 'ta-LK' : 'en-GB',
-    { day: 'numeric', month: 'short', ...(includeYear ? { year: '2-digit' } : {}), timeZone: 'UTC' });
   // The latest date always keeps its label; earlier ones give way when there is no room.
   const dateTicks = [...axisDates(dates, pastWidth).filter((date) => date !== latest.date), latest.date!].reverse()
     .reduce<{ date: string; left: number }[]>((kept, date) => {
@@ -259,7 +257,7 @@ export default function PriceAreaChart({
           <View style={{ height: dateAxisHeight(textScale) }} accessible accessibilityLabel={dateTicks.map(({ date }) => formatFullDate(date, language)).join(' · ')}>
             {dateTicks.map(({ date, left }) => (
               <Text key={date} maxFontSizeMultiplier={MAX_TEXT} numberOfLines={1} style={[styles.axis, styles.dateTick, { width: dateWidth, left }]}>
-                {dateText.format(new Date(`${date}T00:00:00Z`))}
+                {formatDay(date, language, includeYear ? 'short' : 'none')}
               </Text>
             ))}
           </View>

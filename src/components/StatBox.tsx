@@ -12,7 +12,7 @@ export default function StatBox({ label, value, color = theme.colors.eerieBlack 
   return (
     <View style={styles.box}>
       <Text style={styles.label}>{label}</Text>
-      <Text style={[styles.value, { color }]}>{value}</Text>
+      <Text style={[styles.value, { color }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
     </View>
   );
 }
@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: theme.colors.paper,
     paddingVertical: theme.spacing.md,
-    paddingHorizontal: theme.spacing.sm,
+    paddingHorizontal: theme.spacing.xs,
     alignItems: 'center',
   },
   label: {

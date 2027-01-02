@@ -10,7 +10,7 @@ import SectionHeader from '../components/SectionHeader';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
 import PriceAreaChart from '../components/charts/PriceAreaChart';
-import { FadeIn, PriceListSkeleton } from '../components/Motion';
+import { FadeIn, PriceListSkeleton, SkeletonBlock } from '../components/Motion';
 import { theme } from '../theme/theme';
 import { useMarket } from '../data/MarketContext';
 import { readCache, writeCache } from '../data/cache';
@@ -69,7 +69,7 @@ export default function HomeScreen() {
   const { markets, marketId, ready, failed, select, reload } = useMarket();
 
   const [board, setBoard] = useState<Board | null>(null);
-  const [history, setHistory] = useState<Price[]>([]);
+  const [history, setHistory] = useState<Price[] | null>(null);
   const [featuredId, setFeaturedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -115,7 +115,6 @@ export default function HomeScreen() {
   useEffect(() => {
     if (!ready) return;
     setBoard(null);
-    setHistory([]);
     setLoading(true);
     loadBoard('load');
     return () => { requestVersion.current += 1; };
@@ -132,15 +131,15 @@ export default function HomeScreen() {
     );
   }, [quotes, featuredId]);
 
+  const commodityId = featured?.commodity.id;
+
+  // Another crop or market clears the chart; a refresh keeps it until the new prices arrive.
+  useEffect(() => { setHistory(null); }, [marketId, commodityId]);
+
   useEffect(() => {
-    if (marketId == null || !featured) {
-      setHistory([]);
-      return;
-    }
+    if (marketId == null || commodityId == null) return;
     let cancelled = false;
-    const commodityId = featured.commodity.id;
     const cacheKey = `wholesale-history:${marketId}:${commodityId}:30`;
-    setHistory([]);
     (async () => {
       const cached = await readCache<Price[]>(cacheKey);
       if (!cancelled && cached) setHistory(cached);
@@ -156,7 +155,7 @@ export default function HomeScreen() {
     return () => {
       cancelled = true;
     };
-  }, [marketId, featured]);
+  }, [marketId, commodityId, board]);
 
   const onRefresh = useCallback(async () => {
     await reload();
@@ -172,9 +171,9 @@ export default function HomeScreen() {
       commodityId: quote.commodity.id,
       commodityName: quote.commodity.name,
       marketName: selectedMarket?.name,
+      quote,
     });
   };
-
 
   return (
     <Screen refreshing={refreshing} onRefresh={onRefresh}>
@@ -242,7 +241,7 @@ export default function HomeScreen() {
                 {t(`crop_${featured.commodity.name.replace(/\s+/g, '')}`, featured.commodity.name)}
               </Text>
               <Text style={styles.chartSubtitle}>{t('window30')}</Text>
-              {history.length > 0 ? (
+              {!history ? <SkeletonBlock height={260} /> : history.length > 0 ? (
                 <PriceAreaChart items={history.map((row) => ({ value: row.price_avg, date: row.date }))} unit={history[history.length - 1]?.unit} />
               ) : (
                 <Text style={styles.chartEmpty}>{t('noHistory')}</Text>

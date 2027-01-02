@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Screen from '../components/Screen';
-import ScreenIntro from '../components/ScreenIntro';
 import Segments from '../components/Segments';
 import PriceRow from '../components/PriceRow';
 import EmptyState from '../components/EmptyState';
@@ -45,11 +44,15 @@ export default function PricesScreen() {
   const [recordedDate, setRecordedDate] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortOption, setSortOption] = useState<SortOption>('default');
+  const [picked, setPicked] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
 
   const requestVersion = useRef(0);
+  const list = useRef<FlatList>(null);
+  const headHeight = useRef(0);
+  const scrolled = useRef(0);
 
   const load = useCallback(
     async (mode: 'load' | 'refresh') => {
@@ -129,19 +132,39 @@ export default function PricesScreen() {
     return [...map.entries()].sort(([a], [b]) => categoryRank(a) - categoryRank(b));
   }, [visible]);
 
+  const categories = useMemo(
+    () => [...new Set(quotes.map((quote) => quote.commodity.category?.trim() || 'Other'))].sort((a, b) => categoryRank(a) - categoryRank(b)),
+    [quotes]
+  );
+  // A market without the picked kind shows everything, and a search looks through all crops.
+  const category = picked && !searchQuery.trim() && categories.includes(picked) ? picked : null;
+
+  const pickCategory = (next: string | null) => {
+    setPicked(next);
+    setSearchQuery('');
+    if (scrolled.current > headHeight.current) list.current?.scrollToOffset({ offset: headHeight.current, animated: false });
+  };
+
   const rows = useMemo(() => {
-    const list: Array<{ key: string; kind: 'category'; title: string; count: number } | { key: string; kind: 'quote'; quote: Quote }> = [];
-    for (const [category, items] of grouped) {
-      list.push({ key: `cat-${category}`, kind: 'category', title: t(`category_${category}`, formatCategory(category)), count: items.length });
+    const list: Array<{ key: string; kind: 'chips' } | { key: string; kind: 'category'; title: string; count: number } | { key: string; kind: 'quote'; quote: Quote }> = [];
+    if (categories.length > 1) list.push({ key: 'chips', kind: 'chips' });
+    for (const [name, items] of grouped) {
+      if (category && name !== category) continue;
+      if (!category) list.push({ key: `cat-${name}`, kind: 'category', title: t(`category_${name}`, formatCategory(name)), count: items.length });
       for (const quote of items) list.push({ key: String(quote.commodity.id), kind: 'quote', quote });
     }
     return list;
-  }, [grouped, t]);
+  }, [grouped, categories, category, t]);
 
   return (
     <Screen scroll={false} contentContainerStyle={styles.fill}>
       <FlatList
+        ref={list}
         data={rows}
+        // The header is item 0, so the crop-type buttons stay at the top while the list scrolls.
+        stickyHeaderIndices={categories.length > 1 ? [1] : undefined}
+        onScroll={(event) => { scrolled.current = event.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={64}
         keyExtractor={(item) => item.key}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -150,8 +173,18 @@ export default function PricesScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 72 }}
         ListHeaderComponent={
-          <View style={styles.head}>
-            <ScreenIntro title={t('marketPricesTitle')} />
+          <View style={styles.head} onLayout={(event) => { headHeight.current = event.nativeEvent.layout.height; }}>
+            <View style={styles.titleRow}>
+              <Text style={styles.title} accessibilityRole="header">{t('pricesTab')}</Text>
+              <Pressable
+                style={({ pressed }) => [styles.compareButton, pressed && styles.pressed]}
+                onPress={() => navigation.navigate('CompareChart', { marketId, marketName: selectedMarket?.name, quotes })}
+                accessibilityRole="button"
+              >
+                <MaterialCommunityIcons name="chart-multiple" size={22} color={theme.colors.forest} />
+                <Text style={styles.compareButtonText}>{t('comparePrices')}</Text>
+              </Pressable>
+            </View>
             <MarketSelector markets={markets} marketId={marketId} onSelect={select} />
             <Text style={styles.subheading}>
               {recordedDate
@@ -185,21 +218,11 @@ export default function PricesScreen() {
                 { value: 'low-high', label: t('sortLow') },
               ]}
             />
-              <Pressable
-                style={styles.compareButton}
-                onPress={() => navigation.navigate('CompareChart', { marketId, marketName: selectedMarket?.name, quotes })}
-                accessibilityRole="button"
-                accessibilityLabel={t('comparePrices')}
-              >
-                <MaterialCommunityIcons name="chart-multiple" size={24} color={theme.colors.forest} />
-                <Text style={styles.compareButtonText}>{t('comparePrices')}</Text>
-                <Ionicons name="chevron-forward" size={20} color={theme.colors.forest} />
-              </Pressable>
           </View>
         }
-        ListEmptyComponent={
+        ListFooterComponent={rows.some((row) => row.kind === 'quote') ? undefined :
           loading && quotes.length === 0 ? (
-            <PriceListSkeleton />
+            <View style={styles.side}><PriceListSkeleton /></View>
           ) : (error || failed) && quotes.length === 0 ? (
             <EmptyState
               icon="cloud-offline-outline"
@@ -217,7 +240,32 @@ export default function PricesScreen() {
           )
         }
         renderItem={({ item }) =>
-          item.kind === 'category' ? (
+          item.kind === 'chips' ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={styles.chipBar}
+              contentContainerStyle={styles.chips}
+            >
+              {[null, ...categories].map((name) => {
+                const active = name === category;
+                return (
+                  <Pressable
+                    key={name ?? 'all'}
+                    onPress={() => pickCategory(name)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    style={({ pressed }) => [styles.chip, pressed && styles.pressed, active && styles.chipActive]}
+                  >
+                    <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                      {name ? t(`category_${name}`, formatCategory(name)) : t('allCrops')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : item.kind === 'category' ? (
             <View style={styles.categoryRow}>
               <Text style={styles.categoryTitle}>{item.title}</Text>
               <Text style={styles.categoryCountText}>{item.count}</Text>
@@ -235,6 +283,7 @@ export default function PricesScreen() {
                   commodityId: item.quote.commodity.id,
                   commodityName: item.quote.commodity.name,
                   marketName: selectedMarket?.name,
+                  quote: item.quote,
                 })
               }
             />
@@ -256,6 +305,40 @@ const styles = StyleSheet.create({
     padding: theme.spacing.lg,
     paddingBottom: 0,
   },
+  side: { paddingHorizontal: theme.spacing.lg },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.md,
+    marginBottom: theme.spacing.md,
+  },
+  title: {
+    fontFamily: theme.fontFamily.bold,
+    fontSize: theme.fontSize.xl,
+    lineHeight: 38,
+    color: theme.colors.eerieBlack,
+  },
+  pressed: { opacity: 0.7 },
+  chipBar: { backgroundColor: theme.colors.white },
+  chips: { gap: theme.spacing.sm, paddingHorizontal: theme.spacing.lg, paddingVertical: theme.spacing.sm },
+  chip: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.lg,
+    borderRadius: theme.radii.md,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.paper,
+  },
+  chipActive: { backgroundColor: theme.colors.forest, borderColor: theme.colors.forest },
+  chipText: {
+    fontFamily: theme.fontFamily.semibold,
+    fontSize: theme.fontSize.sm,
+    lineHeight: 26,
+    color: theme.colors.onyx,
+  },
+  chipTextActive: { color: theme.colors.paper },
   inlineError: {
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.sm,
@@ -287,9 +370,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: theme.spacing.sm,
     minHeight: 48,
+    flexShrink: 1,
+    paddingHorizontal: theme.spacing.md,
+    borderRadius: theme.radii.md,
+    backgroundColor: theme.colors.cultured,
   },
   compareButtonText: {
-    flex: 1,
+    flexShrink: 1,
     fontFamily: theme.fontFamily.semibold,
     fontSize: theme.fontSize.sm,
     lineHeight: 26,

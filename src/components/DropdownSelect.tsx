@@ -1,17 +1,20 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   FlatList,
   Modal,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
+import { glide } from './Motion';
 
 export type DropdownOption = {
   value: string;
@@ -54,6 +57,15 @@ export default function DropdownSelect({
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const { height } = useWindowDimensions();
+  const shown = useRef(new Animated.Value(0)).current;
+
+  /** The sheet slides away first; the screen behind it changes after that, so neither one stutters. */
+  const close = (then?: () => void) => glide(shown, 0, () => {
+    setOpen(false);
+    setQuery('');
+    then?.();
+  }, 160);
 
   const selected = options.find((option) => option.value === value) ?? null;
   const filtered = useMemo(() => {
@@ -86,18 +98,26 @@ export default function DropdownSelect({
 
       <Modal
         visible={open}
-        animationType="slide"
+        animationType="none"
+        onShow={() => glide(shown, 1, undefined, 240)}
         transparent
         supportedOrientations={landscape ? ['landscape-left', 'landscape-right'] : ['portrait']}
-        onRequestClose={() => setOpen(false)}
+        onRequestClose={() => close()}
       >
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + theme.spacing.md }]}>
+        <Animated.View style={[styles.backdrop, { opacity: shown }]}>
+          <Pressable style={styles.fill} onPress={() => close()} accessibilityRole="button" accessibilityLabel={t('close', 'Close')} />
+        </Animated.View>
+        <Animated.View
+          style={[styles.sheet, {
+            paddingBottom: insets.bottom + theme.spacing.md,
+            transform: [{ translateY: shown.interpolate({ inputRange: [0, 1], outputRange: [height * 0.7, 0] }) }],
+          }]}
+        >
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>{label ?? placeholder ?? t('selectOption', 'Select')}</Text>
             <Pressable
-              onPress={() => setOpen(false)}
-              hitSlop={8}
+              onPress={() => close()}
+              hitSlop={12}
               accessibilityRole="button"
               accessibilityLabel={t('close', 'Close')}
             >
@@ -113,7 +133,6 @@ export default function DropdownSelect({
                 placeholder={searchPlaceholder ?? t('searchPlaceholder')}
                 placeholderTextColor={theme.colors.spanishGray}
                 style={styles.searchInput}
-                autoFocus
               />
             </View>
           ) : null}
@@ -126,12 +145,8 @@ export default function DropdownSelect({
               const active = item.value === value;
               return (
                 <Pressable
-                  onPress={() => {
-                    onChange(item.value);
-                    setOpen(false);
-                    setQuery('');
-                  }}
-                  style={[styles.option, active && styles.optionActive]}
+                  onPress={() => close(() => onChange(item.value))}
+                  style={({ pressed }) => [styles.option, (active || pressed) && styles.optionActive]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
@@ -155,7 +170,7 @@ export default function DropdownSelect({
               <Text style={styles.empty}>{t('noPricesFound', 'Nothing found')}</Text>
             }
           />
-        </View>
+        </Animated.View>
       </Modal>
     </View>
   );
@@ -212,6 +227,7 @@ const styles = StyleSheet.create({
     color: theme.colors.spanishGray,
     fontFamily: theme.fontFamily.medium,
   },
+  fill: { flex: 1 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(41, 42, 35, 0.35)',
@@ -249,6 +265,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontFamily: theme.fontFamily.medium,
     fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,

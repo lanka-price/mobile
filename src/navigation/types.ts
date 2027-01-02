@@ -18,6 +18,8 @@ export type RootStackParamList = {
     commodityId: number;
     commodityName: string;
     marketName?: string;
+    /** The price on the row that was tapped, shown at once while the history loads. */
+    quote?: Quote;
   };
   LandscapeChart: {
     commodityId: number;

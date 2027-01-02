@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -11,11 +11,12 @@ import PriceAreaChart from '../components/charts/PriceAreaChart';
 import { useSeriesForecast } from '../forecast/useSeriesForecast';
 import PriceChange from '../components/PriceChange';
 import Segments from '../components/Segments';
-import { PriceListSkeleton } from '../components/Motion';
+import { FadeIn, SkeletonBlock } from '../components/Motion';
 import { theme } from '../theme/theme';
 import MarketSelector from '../components/MarketSelector';
 import { useMarket } from '../data/MarketContext';
-import { fetchHistory, fetchSeasonCompare, type SeasonCompare } from '../data/prices';
+import { readCache, writeCache } from '../data/cache';
+import { fetchHistory, fetchSeasonCompare, quoteChange, type SeasonCompare } from '../data/prices';
 import { formatDateRange, formatFullDate, formatPrice, formatQuotedPrice, isStalePrice, priceStats } from '../utils/format';
 import StaleBanner from '../components/StaleBanner';
 import type { Price } from '../types/db';
@@ -33,7 +34,7 @@ const WINDOWS = [
 export default function DetailScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Detail'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { commodityId, commodityName, marketName } = route.params;
+  const { commodityId, commodityName, marketName, quote } = route.params;
   const { t, language } = useI18n();
   const { markets, marketId, ready, failed, select, reload } = useMarket();
 
@@ -64,10 +65,20 @@ export default function DetailScreen() {
         return;
       }
       if (mode === 'refresh') setRefreshing(true);
+      const cacheKey = `wholesale-history:${marketId}:${commodityId}:${windowDays}`;
       try {
+        if (mode === 'load') {
+          const cached = await readCache<Price[]>(cacheKey);
+          if (version !== requestVersion.current) return;
+          if (cached?.length) {
+            setHistory(cached);
+            setUnit(cached[cached.length - 1].unit ?? null);
+          }
+        }
         const rows = await fetchHistory(commodityId, marketId, windowDays);
         if (version !== requestVersion.current) return;
         setHistory(rows);
+        writeCache(cacheKey, rows);
         const last = rows[rows.length - 1] ?? null;
         setUnit(last?.unit ?? null);
         const compared = last ? await fetchSeasonCompare(marketId, [commodityId], last.date, last).catch(() => null) : [];
@@ -107,9 +118,11 @@ export default function DetailScreen() {
   const chartItems = useMemo(() => history.map((row) => ({ value: row.price_avg, date: row.date })), [history]);
   const forecast = useSeriesForecast(commodityId, marketId ?? undefined, unit, chartItems);
   const stats = useMemo(() => priceStats(history), [history]);
-  const latest = history[history.length - 1] ?? null;
+  // Until the history arrives, the header repeats the price from the row that was tapped.
+  const tapped = quote?.price.market_id === marketId ? quote : undefined;
+  const latest = history[history.length - 1] ?? tapped?.price ?? null;
   const previous = history.length > 1 ? history[history.length - 2] : null;
-  const change = latest && previous ? latest.price_avg - previous.price_avg : null;
+  const change = latest && previous ? latest.price_avg - previous.price_avg : tapped && !history.length ? quoteChange(tapped) : null;
   const selectedMarket = markets.find((market) => market.id === marketId) ?? null;
 
   const periods = season ? [
@@ -135,7 +148,7 @@ export default function DetailScreen() {
           </Text>
           {latest ? (
             <>
-              <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit)}</Text>
+              <Text style={styles.latest}>{formatQuotedPrice(latest.price_avg, unit ?? latest.unit)}</Text>
               <Text style={styles.lastPriceMeta}>{formatFullDate(latest.date, language)}</Text>
             </>
           ) : <Text style={styles.latest}>{localizedName}</Text>}
@@ -160,7 +173,10 @@ export default function DetailScreen() {
       />
 
       {loading && history.length === 0 ? (
-        <PriceListSkeleton />
+        <>
+          <SkeletonBlock height={96} />
+          <SkeletonBlock height={380} />
+        </>
       ) : (error || failed) && history.length === 0 ? (
         <EmptyState
           icon="cloud-offline-outline"
@@ -172,7 +188,8 @@ export default function DetailScreen() {
       ) : history.length === 0 ? (
         <EmptyState icon="bar-chart-outline" title={t('noHistory')} message={t('officialNote')} />
       ) : (
-        <View style={loading && styles.waiting}>
+        <FadeIn>
+          {error ? <Text style={styles.loadError}>{t('loadFailed')}</Text> : null}
           <View style={styles.statsRow}>
             <StatBox label={t('lowestPrice')} value={formatPrice(stats.low)} />
             <StatBox label={t('averagePrice')} value={formatPrice(stats.avg)} color={theme.colors.leafGreen} />
@@ -182,6 +199,7 @@ export default function DetailScreen() {
           <View style={styles.card}>
             <View style={styles.chartHeader}>
               <Text style={styles.chartTitle}>{t('priceMovement', 'How the price changed')}</Text>
+              {loading ? <ActivityIndicator color={theme.colors.forest} /> : null}
               <Pressable
                 style={styles.viewLarger}
                 hitSlop={8}
@@ -246,7 +264,7 @@ export default function DetailScreen() {
             <MaterialCommunityIcons name="chat-question" size={26} color={theme.colors.paper} />
             <Text style={styles.askButtonText}>{t('askAboutPriceButton')}</Text>
           </Pressable>
-        </View>
+        </FadeIn>
       )}
 
     </Screen>
@@ -292,7 +310,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: theme.spacing.md,
   },
-  waiting: { opacity: 0.5 },
+  loadError: {
+    fontFamily: theme.fontFamily.medium,
+    fontSize: theme.fontSize.sm,
+    color: theme.colors.negative,
+    marginBottom: theme.spacing.sm,
+  },
   changeRow: {
     flexDirection: 'row',
     alignItems: 'center',
