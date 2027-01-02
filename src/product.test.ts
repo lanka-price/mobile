@@ -19,7 +19,8 @@ import { FIELD_CASES } from './data/fieldCases.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
-import { observedSeries, seasonWindows } from './data/observedSeries.js';
+import { mergeSameCrops, SAME_CROP } from './data/sameCrop.js';
+import { newestPerCrop, observedSeries, seasonWindows } from './data/observedSeries.js';
 import { groupChartSeries } from './components/charts/alignSeries.js';
 
 test('a recorded price trend retains one source, unit and value per day', () => {
@@ -395,4 +396,23 @@ test('every guide is complete, readable and has its pictures', () => {
       }
     }
   }
+});
+
+test('one price per crop: the newest source wins, then HARTI, and old prices drop out', () => {
+  const row = (commodity_id: number, source_id: string, date: string) => ({ commodity_id, source_id, date });
+  const rows = [
+    row(1, 'CBSL', '2026-12-31'), row(1, 'HARTI', '2026-12-22'),
+    row(2, 'HARTI_WEEKLY', '2026-12-22'), row(2, 'CBSL', '2026-12-22'), row(2, 'HARTI', '2026-12-22'),
+    row(3, 'HARTI_WEEKLY', '2026-11-09'),
+    row(4, 'CBSL', '2026-11-09'), row(5, 'HARTI_MONTHLY', '2027-01-01'),
+  ];
+  assert.deepEqual(newestPerCrop(rows, '2027-01-02').map((item) => item.source_id), ['CBSL', 'HARTI', 'HARTI_WEEKLY']);
+});
+
+test('two names for one product become one crop, and varieties stay apart', () => {
+  const { crops, shownAs } = mergeSameCrops([{ id: 21, name: 'Tomato' }, { id: 457, name: 'Tomatoes' }, { id: 434, name: 'Samba 1' }, { id: 490, name: 'Brinjals' }]);
+  assert.deepEqual(crops.map((crop) => crop.id), [21, 434, 490]);
+  assert.equal(shownAs.get(457), 21);
+  assert.equal(shownAs.get(490), 490, 'a name whose main crop is missing keeps its own id');
+  for (const main of Object.values(SAME_CROP)) assert.ok(!(main in SAME_CROP), main);
 });

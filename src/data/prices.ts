@@ -3,7 +3,8 @@ import { supabase } from '../utils/supabase';
 import { addDays, FARMER_CROPS } from '../utils/format';
 import type { Commodity, Market, Price } from '../types/db';
 import { preferredMarket as chooseMarket } from './marketPreference';
-import { observedSeries, seasonWindows } from './observedSeries';
+import { mergeSameCrops } from './sameCrop';
+import { newestPerCrop, observedSeries, seasonWindows, SOURCE_DAYS } from './observedSeries';
 
 const MARKET_KEY = '@lp_selected_market_v1';
 export const boardCacheKey = (marketId: number) => `wholesale-board:${marketId}`;
@@ -38,39 +39,62 @@ export async function fetchMarkets(): Promise<Market[]> {
   return rowsOf(await supabase.from('market').select('id, name').order('name'));
 }
 
-/**
- * Markets that published at least one produce price recently.
- * Fish-only markets (and empty markets) are omitted so the selector never opens onto "no data".
- */
-export async function fetchActiveProduceMarkets(days = 21): Promise<Market[]> {
-  const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
-  const [markets, activeRows] = await Promise.all([
-    fetchMarkets(),
-    supabase.rpc('active_markets', { p_since: since }).then((result) => rowsOf(result)),
-  ]);
-  const active = new Set(activeRows.map((row) => row.market_id));
-  const filtered = markets.filter((market) => active.has(market.id));
-  return filtered.length > 0 ? filtered : markets;
-}
+const today = () => new Date().toISOString().slice(0, 10);
+const SOURCES = Object.keys(SOURCE_DAYS);
+const OLDEST_DAYS = Math.max(...Object.values(SOURCE_DAYS));
 
-/** Markets that have recent observations for one crop (compare-markets picker). */
-export async function fetchMarketsForCommodity(commodityId: number, days = 90): Promise<Market[]> {
-  const markets = await fetchMarkets();
-  const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
+/** Markets with a recent wholesale price from any source, so the selector never opens onto "no data". */
+export async function fetchActiveMarkets(): Promise<Market[]> {
   const rows = await rowsOf(
-    await supabase.rpc('active_markets', { p_since: since, p_commodity_id: commodityId })
+    await supabase
+      .from('market')
+      .select('id, name, price_series!inner(series_id, price_point!inner(date))')
+      .eq('price_series.price_type', 'wholesale')
+      .in('price_series.source_id', SOURCES)
+      .gte('price_series.price_point.date', addDays(today(), -OLDEST_DAYS))
+      .limit(1, { referencedTable: 'price_series' })
+      .limit(1, { referencedTable: 'price_series.price_point' })
+      .order('name')
   );
-  const active = new Set(rows.map((row) => row.market_id));
-  return markets.filter((market) => active.has(market.id));
+  return rows.map(({ id, name }) => ({ id, name }));
 }
 
-let commodityCache: { at: number; rows: Commodity[] } | null = null;
+/** Markets with a recent price for one crop, newest price first (compare-markets picker). */
+export async function fetchMarketsForCommodity(commodityId: number): Promise<Market[]> {
+  const [markets, ids] = await Promise.all([fetchMarkets(), idsOf([commodityId])]);
+  const rows = await rowsOf(
+    await supabase
+      .from('price_series')
+      .select('market_id, price_point!inner(date)')
+      .eq('price_type', 'wholesale')
+      .in('source_id', SOURCES)
+      .in('commodity_id', ids)
+      .gte('price_point.date', addDays(today(), -OLDEST_DAYS))
+      .order('date', { referencedTable: 'price_point', ascending: false })
+      .limit(1, { referencedTable: 'price_point' })
+  );
+  const newest = new Map<number, string>();
+  for (const { market_id, price_point: [{ date }] } of rows) if (date > (newest.get(market_id) ?? '')) newest.set(market_id, date);
+  return markets.filter((market) => newest.has(market.id)).sort((a, b) => newest.get(b.id)!.localeCompare(newest.get(a.id)!));
+}
+
+let catalogCache: { at: number; catalog: ReturnType<typeof mergeSameCrops<Commodity>> } | null = null;
+
+async function fetchCatalog() {
+  if (catalogCache && Date.now() - catalogCache.at < 60_000) return catalogCache.catalog;
+  const catalog = mergeSameCrops(await rowsOf(await supabase.from('commodity').select('id, name, category, unit').order('name')));
+  catalogCache = { at: Date.now(), catalog };
+  return catalog;
+}
 
 export async function fetchCommodities(): Promise<Commodity[]> {
-  if (commodityCache && Date.now() - commodityCache.at < 60_000) return commodityCache.rows;
-  const rows = await rowsOf(await supabase.from('commodity').select('id, name, category, unit').order('name'));
-  commodityCache = { at: Date.now(), rows };
-  return rows;
+  return (await fetchCatalog()).crops;
+}
+
+/** Every database id behind the given crops. */
+async function idsOf(commodityIds: number[]): Promise<number[]> {
+  const { shownAs } = await fetchCatalog();
+  return [...shownAs].filter(([, shown]) => commodityIds.includes(shown)).map(([id]) => id);
 }
 
 export async function readSavedMarketId(): Promise<number | null> {
@@ -87,58 +111,65 @@ export function preferredMarket(markets: Market[], savedId: number | null): Mark
   return chooseMarket(markets, savedId);
 }
 
+/** The crops most people look for come first. */
+const cropRank = ({ commodity }: Quote) => (FARMER_CROPS.indexOf(commodity.name as never) + 1) || FARMER_CROPS.length + 1;
+
+/** Every crop with a recent wholesale price in this market, from all sources. `date` is the newest of them. */
 export async function fetchBoard(marketId: number): Promise<{ date: string | null; quotes: Quote[] }> {
-  // One request: the market's latest published day and the day before it.
-  const [commodities, boardRows] = await Promise.all([
-    fetchCommodities(),
-    supabase.rpc('market_board', { p_market_id: marketId }).then((result) => rowsOf(result)),
+  const [{ crops, shownAs }, series] = await Promise.all([
+    fetchCatalog(),
+    supabase
+      .from('price_series')
+      .select('series_id, source_id, commodity_id, unit, price_point!inner(date, avg_cents, low_cents, high_cents)')
+      .eq('market_id', marketId)
+      .eq('price_type', 'wholesale')
+      .in('source_id', SOURCES)
+      .gt('price_point.avg_cents', 0)
+      .gte('price_point.date', addDays(today(), -OLDEST_DAYS))
+      .order('date', { referencedTable: 'price_point', ascending: false })
+      .limit(2, { referencedTable: 'price_point' })
+      .then((result) => rowsOf(result)),
   ]);
-  const byId = new Map(commodities.map((commodity) => [commodity.id, commodity]));
-  const date = boardRows.reduce<string | null>((latest, row) => (latest && latest > row.date ? latest : row.date), null);
-  if (!date) return { date: null, quotes: [] };
-  const rows = boardRows.filter((row) => row.date === date);
-  const previousRows = boardRows.filter((row) => row.date !== date);
+  const byId = new Map(crops.map((crop) => [crop.id, crop]));
+  const rupees = (cents: number | null) => (cents == null ? null : cents / 100);
+  const newest = newestPerCrop(series.map((row) => ({ ...row, commodity_id: shownAs.get(row.commodity_id) ?? row.commodity_id, date: row.price_point[0].date })), today());
 
-  const quotes: Quote[] = [];
-  const seenIds = new Set<number>();
-  const seenNames = new Set<string>();
-  const candidates = [...rows].sort((a, b) => Number(b.source_id === 'HARTI') - Number(a.source_id === 'HARTI') || b.id - a.id);
-  for (const row of candidates) {
+  const quotes = newest.flatMap((row): Quote[] => {
     const commodity = byId.get(row.commodity_id);
-    if (!commodity || row.price_avg == null) continue;
-    // Farmer produce board — skip Fish so empty fish rows never mix into vegetable markets.
-    if ((commodity.category?.trim() || '') === 'Fish') continue;
-    const name = commodity.name.trim().toLowerCase();
-    if (seenIds.has(row.commodity_id) || seenNames.has(name)) continue;
-    seenIds.add(row.commodity_id);
-    seenNames.add(name);
-    const previous = observedSeries(previousRows.filter((item) => item.commodity_id === row.commodity_id), row)[0];
-    quotes.push({
+    if (!commodity) return [];
+    const [latest, before] = row.price_point;
+    return [{
       commodity,
-      price: row,
-      previousAvg: previous?.price_avg ?? null,
-      previousDate: previous?.date ?? null,
-    });
-  }
-
-  return { date, quotes };
+      price: {
+        id: row.series_id, date: row.date, commodity_id: row.commodity_id, market_id: marketId, source_id: row.source_id,
+        price_type: 'wholesale', unit: row.unit, source_pdf: null,
+        price_avg: latest.avg_cents / 100, price_low: rupees(latest.low_cents), price_high: rupees(latest.high_cents),
+      },
+      previousAvg: rupees(before?.avg_cents ?? null),
+      previousDate: before?.date ?? null,
+    }];
+  }).sort((a, b) => cropRank(a) - cropRank(b) || a.commodity.name.localeCompare(b.commodity.name));
+  return { date: newest.reduce<string | null>((latest, row) => (latest && latest > row.date ? latest : row.date), null), quotes };
 }
 
-/** Recorded rows only. Calendar days with no report are omitted, never filled. */
+/** Recorded rows only, up to the crop's newest price. Calendar days with no report are omitted, never filled. */
 export async function fetchHistory(commodityId: number, marketId: number, days: number): Promise<Price[]> {
-  const since = addDays(new Date().toISOString().slice(0, 10), -(days - 1));
+  const since = addDays(today(), -(days - 1 + OLDEST_DAYS));
   const rows = await rowsOf(
     await supabase
       .from('price')
       .select('*')
-      .eq('commodity_id', commodityId)
+      .in('commodity_id', await idsOf([commodityId]))
       .eq('market_id', marketId)
       .eq('price_type', 'wholesale')
+      .in('source_id', SOURCES)
       .gte('date', since)
       .order('date', { ascending: false })
       .order('id', { ascending: false })
   );
-  return observedSeries(rows);
+  const history = observedSeries(rows);
+  const last = history.at(-1);
+  return last ? history.filter((row) => row.date > addDays(last.date, -days)) : [];
 }
 
 function mean(values: number[]): number | null {
@@ -154,6 +185,7 @@ export async function fetchSeasonCompare(
 ): Promise<SeasonCompare[]> {
   if (commodityIds.length === 0) return [];
   const windows = seasonWindows(anchor);
+  const [{ shownAs }, ids] = await Promise.all([fetchCatalog(), idsOf(commodityIds)]);
 
   const [recentRows, lastYearRows] = await Promise.all([
     rowsOf(
@@ -162,7 +194,7 @@ export async function fetchSeasonCompare(
         .select('id, date, commodity_id, price_avg, price_low, price_high, unit, source_id')
         .eq('market_id', marketId)
         .eq('price_type', 'wholesale')
-        .in('commodity_id', commodityIds)
+        .in('commodity_id', ids)
         .gte('date', windows.previous.start)
         .lte('date', anchor)
     ),
@@ -172,17 +204,17 @@ export async function fetchSeasonCompare(
         .select('id, date, commodity_id, price_avg, unit, source_id')
         .eq('market_id', marketId)
         .eq('price_type', 'wholesale')
-        .in('commodity_id', commodityIds)
+        .in('commodity_id', ids)
         .gte('date', windows.lastYear.start)
         .lte('date', windows.lastYear.end)
     ),
   ]);
 
   return commodityIds.map((commodityId) => {
-    const currentRows = recentRows.filter((row) => row.commodity_id === commodityId);
+    const currentRows = recentRows.filter((row) => shownAs.get(row.commodity_id) === commodityId);
     const recent = observedSeries(currentRows.filter((row) => row.date >= windows.recent.start), selected);
     const reference = recent.at(-1);
-    const lastYear = reference ? observedSeries(lastYearRows.filter((row) => row.commodity_id === commodityId), reference) : [];
+    const lastYear = reference ? observedSeries(lastYearRows.filter((row) => shownAs.get(row.commodity_id) === commodityId), reference) : [];
     const previous = reference && !lastYear.length
       ? observedSeries(currentRows.filter((row) => row.date <= windows.previous.end), reference) : [];
     const lows = recent.map((row) => row.price_low).filter((value): value is number => value != null);

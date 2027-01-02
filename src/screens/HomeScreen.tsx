@@ -228,6 +228,7 @@ export default function HomeScreen() {
               priceAvg={quote.price.price_avg}
               unit={quote.price.unit ?? quote.commodity.unit}
               trend={quoteChange(quote)}
+              date={quote.price.date === recordedDate ? null : quote.price.date}
               onPress={() => openDetail(quote)}
             />
           ))}

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
-  fetchActiveProduceMarkets,
+  fetchActiveMarkets,
   preferredMarket,
   readSavedMarketId,
   saveMarketId,
@@ -9,7 +9,7 @@ import type { Market } from '../types/db';
 import { readCache, writeCache } from './cache';
 
 type MarketContextValue = {
-  /** Produce markets with recent data only — fish-only / empty markets excluded. */
+  /** Markets with a recent wholesale price. */
   markets: Market[];
   marketId: number | null;
   ready: boolean;
@@ -44,7 +44,7 @@ export function MarketProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
     }
     try {
-      const list = await fetchActiveProduceMarkets();
+      const list = await fetchActiveMarkets();
       if (list.length === 0 && cached?.length) return;
       setMarkets(list);
       setMarketId((current) => list.some((market) => market.id === current) ? current : preferredMarket(list, saved)?.id ?? null);

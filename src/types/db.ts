@@ -70,6 +70,22 @@ export interface Database {
         Update: Partial<Market>;
         Relationships: [];
       };
+      price_series: {
+        Row: { series_id: number; source_id: string; commodity_id: number; market_id: number; price_type: string; unit: string };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          { foreignKeyName: 'price_series_market_id_fkey'; columns: ['market_id']; isOneToOne: false; referencedRelation: 'market'; referencedColumns: ['id'] },
+        ];
+      };
+      price_point: {
+        Row: { series_id: number; date: string; avg_cents: number; low_cents: number | null; high_cents: number | null };
+        Insert: never;
+        Update: never;
+        Relationships: [
+          { foreignKeyName: 'price_point_series_id_fkey'; columns: ['series_id']; isOneToOne: false; referencedRelation: 'price_series'; referencedColumns: ['series_id'] },
+        ];
+      };
       price: {
         Row: Price;
         Insert: Omit<Price, 'id'>;
@@ -130,11 +146,6 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
-      market_board: { Args: { p_market_id: number; p_price_type?: string }; Returns: Price[] };
-      active_markets: {
-        Args: { p_since: string; p_commodity_id?: number; p_price_type?: string };
-        Returns: { market_id: number }[];
-      };
       register_push_token: { Args: { device_token: string; device_platform: string }; Returns: undefined };
     };
     Enums: Record<string, never>;

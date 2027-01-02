@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View, StyleProp, ViewStyle, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
-import { formatPrice, formatQuotedPrice } from '../utils/format';
+import { formatFullDate, formatPrice, formatQuotedPrice } from '../utils/format';
 import { useI18n } from '../i18n/I18nContext';
 import { localizeMarketName } from '../i18n/marketNames';
 import CropBadge from './icons/CropBadge';
@@ -19,6 +19,8 @@ interface PriceRowProps {
   trend?: number | null;
   /** Show market under the crop name (Home). Prices screen already shows market above the list. */
   showMarket?: boolean;
+  /** Shown when this price is older than the newest one in the list. */
+  date?: string | null;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 }
@@ -37,10 +39,11 @@ export default function PriceRow({
   marketName,
   trend,
   showMarket = false,
+  date,
   onPress,
   style,
 }: PriceRowProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   // On very narrow phones the crop name needs the arrow's space.
   const { width } = useWindowDimensions();
 
@@ -54,7 +57,7 @@ export default function PriceRow({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${
+      accessibilityLabel={`${localizedName}, ${formatQuotedPrice(priceAvg, unit)}${marketName ? `, ${marketName}` : ''}${date ? `, ${formatFullDate(date, language)}` : ''}${
         !trend ? '' : `, ${formatPrice(Math.abs(trend))} ${t(trend > 0 ? 'upLabel' : 'downLabel')}`
       }`}
       style={({ pressed }) => [styles.row, pressed && styles.pressed, style]}
@@ -74,6 +77,7 @@ export default function PriceRow({
             {name}
           </Text>
         ) : null}
+        {date ? <Text style={styles.secondaryTitle}>{formatFullDate(date, language)}</Text> : null}
       </View>
 
       <View style={styles.priceSection}>

@@ -8,7 +8,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import { localizeMarketName } from '../../i18n/marketNames';
 import { fetchCommodities, fetchHistory, fetchMarketsForCommodity } from '../../data/prices';
 import type { Commodity, Market } from '../../types/db';
-import { formatPrice } from '../../utils/format';
+import { formatFullDate, formatPrice, isStalePrice } from '../../utils/format';
 import DropdownSelect from '../DropdownSelect';
 import EmptyState from '../EmptyState';
 import Screen from '../Screen';
@@ -32,12 +32,12 @@ function spread(entries: ChartSeries[]) {
     const value = newest ? priceOn(entry.items, newest)?.value : undefined;
     return value == null ? [] : [{ label: entry.label, value }];
   }).sort((a, b) => b.value - a.value);
-  return now.length > 1 ? { best: now[0], worst: now[now.length - 1] } : undefined;
+  return newest && now.length > 1 ? { best: now[0], worst: now[now.length - 1], date: newest } : undefined;
 }
 
 export default function CompareChartScreen({ route }: NativeStackScreenProps<RootStackParamList, 'CompareChart'>) {
   const { marketId, marketName, quotes } = route.params;
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [mode, setMode] = useState<CompareMode>('markets');
   const [windowDays, setWindowDays] = useState<30 | 90 | 365>(30);
   const [cropIds, setCropIds] = useState(() => quotes.slice(0, 2).map(({ commodity }) => commodity.id));
@@ -61,7 +61,7 @@ export default function CompareChartScreen({ route }: NativeStackScreenProps<Roo
   useEffect(() => {
     if (marketCropId == null) return;
     let current = true;
-    fetchMarketsForCommodity(marketCropId, windowDays)
+    fetchMarketsForCommodity(marketCropId)
       .then((rows) => {
         if (!current) return;
         setCropMarkets(rows);
@@ -78,7 +78,7 @@ export default function CompareChartScreen({ route }: NativeStackScreenProps<Roo
         setLoading(false);
       });
     return () => { current = false; };
-  }, [marketCropId, marketId, retry, windowDays]);
+  }, [marketCropId, marketId, retry]);
 
   const cropOptions = useMemo(() => {
     const board = quotes.map((quote) => quote.commodity);
@@ -198,6 +198,7 @@ export default function CompareChartScreen({ route }: NativeStackScreenProps<Roo
           <Text style={styles.answerMore}>
             {t('compareGap').replace('{amount}', formatPrice(gap.best.value - gap.worst.value)).replace('{place}', gap.worst.label)}
           </Text>
+          {isStalePrice(gap.date) ? <Text style={styles.answerMore}>{t('recordedOn').replace('{date}', formatFullDate(gap.date, language))}</Text> : null}
         </View>
       ) : null}
 

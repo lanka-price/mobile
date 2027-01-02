@@ -24,7 +24,7 @@ import type { CompositeNavigationProp } from '@react-navigation/native';
 
 type SortOption = 'default' | 'high-low' | 'low-high';
 /** What vegetable farmers and traders look for first. Everything else keeps its own order after these. */
-const FIRST_CATEGORIES = ['Vegetables', 'Pulses & Condiments', 'Fruits'];
+const FIRST_CATEGORIES = ['Vegetables', 'Pulses & Condiments', 'Fruits', 'Rice', 'Coconuts & Eggs', 'Fish'];
 const categoryRank = (category: string) => {
   const rank = FIRST_CATEGORIES.indexOf(category);
   return rank < 0 ? FIRST_CATEGORIES.length : rank;
@@ -229,6 +229,7 @@ export default function PricesScreen() {
               unit={item.quote.price.unit ?? item.quote.commodity.unit}
               marketName={selectedMarket?.name}
               trend={quoteChange(item.quote)}
+              date={item.quote.price.date === recordedDate ? null : item.quote.price.date}
               onPress={() =>
                 navigation.navigate('Detail', {
                   commodityId: item.quote.commodity.id,

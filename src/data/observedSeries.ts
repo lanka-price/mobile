@@ -19,6 +19,22 @@ export function samePriceSeries(left: Observation, right: Observation): boolean 
     (left.unit ? displayUnit(left.unit).toLowerCase() : null) === (right.unit ? displayUnit(right.unit).toLowerCase() : null);
 }
 
+/** How long a price from each source is still worth showing. HARTI releases its weekly dashboard up to two months late. */
+export const SOURCE_DAYS: Record<string, number> = { HARTI: 30, CBSL: 30, HARTI_WEEKLY: 90 };
+const SOURCE_ORDER = Object.keys(SOURCE_DAYS);
+
+/** Three sources can quote one crop: the newest price wins, and on the same day the order above decides. */
+export function newestPerCrop<T extends { commodity_id: number; source_id: string; date: string }>(rows: T[], today: string): T[] {
+  const best = new Map<number, T>();
+  for (const row of rows) {
+    if (row.date < addDays(today, -(SOURCE_DAYS[row.source_id] ?? 0))) continue;
+    const current = best.get(row.commodity_id);
+    if (!current || row.date > current.date ||
+      (row.date === current.date && SOURCE_ORDER.indexOf(row.source_id) < SOURCE_ORDER.indexOf(current.source_id))) best.set(row.commodity_id, row);
+  }
+  return [...best.values()];
+}
+
 /** One observed value per day, anchored to the newest series. Prefer HARTI for a same-day tie. */
 export function observedSeries<T extends Observation>(rows: T[], anchor?: Observation): T[] {
   const ordered = rows.filter((row) => Number.isFinite(row.price_avg) && row.price_avg > 0).sort((a, b) =>
