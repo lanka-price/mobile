@@ -1,36 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../../navigation/types';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import type { RootStackParamList } from '../../navigation/types';
 import { theme } from '../../theme/theme';
 import { useI18n } from '../../i18n/I18nContext';
-import Segments from '../Segments';
-import CheckboxList from '../CheckboxList';
-import DropdownSelect from '../DropdownSelect';
-import PriceAreaChart, { SERIES_COLORS, type ChartSeries } from './PriceAreaChart';
-import { ForecastStatus } from './ForecastStatus';
-import { alignSeriesByDate, groupChartSeries } from './alignSeries';
-import {
-  fetchCommodities,
-  fetchHistory,
-  fetchMarketsForCommodity,
-} from '../../data/prices';
-import { useSeriesForecast } from '../../forecast/useSeriesForecast';
-import type { Commodity, Market } from '../../types/db';
 import { localizeMarketName } from '../../i18n/marketNames';
+import { fetchCommodities, fetchHistory, fetchMarketsForCommodity } from '../../data/prices';
+import type { Commodity, Market } from '../../types/db';
+import { formatPrice } from '../../utils/format';
+import DropdownSelect from '../DropdownSelect';
+import EmptyState from '../EmptyState';
+import Screen from '../Screen';
+import Segments from '../Segments';
+import PriceAreaChart, { SERIES_COLORS, type ChartSeries } from './PriceAreaChart';
+import { groupChartSeries } from './alignSeries';
+import { priceOn } from './chartGeometry';
 
-export type CompareMode = 'crops' | 'markets';
+type CompareMode = 'crops' | 'markets';
 
 const WINDOWS = [
   { days: 30, key: 'window30' },
@@ -38,40 +25,35 @@ const WINDOWS = [
   { days: 365, key: 'year1' },
 ] as const;
 
-export default function CompareChartScreen({
-  route,
-  navigation,
-}: NativeStackScreenProps<RootStackParamList, 'CompareChart'>) {
+/** Lowest and highest price on the newest day, when at least two lines have one. */
+function spread(entries: ChartSeries[]) {
+  const newest = entries.flatMap((entry) => entry.items.map((item) => item.date ?? '')).sort().at(-1);
+  const now = entries.flatMap((entry) => {
+    const value = newest ? priceOn(entry.items, newest)?.value : undefined;
+    return value == null ? [] : [{ label: entry.label, value }];
+  }).sort((a, b) => b.value - a.value);
+  return now.length > 1 ? { best: now[0], worst: now[now.length - 1] } : undefined;
+}
+
+export default function CompareChartScreen({ route }: NativeStackScreenProps<RootStackParamList, 'CompareChart'>) {
   const { marketId, marketName, quotes } = route.params;
   const { t } = useI18n();
-  const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const landscape = width > height;
-  const wide = width - insets.left - insets.right >= 610 && landscape;
-
-  const [mode, setMode] = useState<CompareMode>('crops');
+  const [mode, setMode] = useState<CompareMode>('markets');
   const [windowDays, setWindowDays] = useState<30 | 90 | 365>(30);
-  const [selectedCropIds, setSelectedCropIds] = useState(() => quotes.slice(0, 3).map(({ commodity }) => commodity.id));
+  const [cropIds, setCropIds] = useState(() => quotes.slice(0, 2).map(({ commodity }) => commodity.id));
   const [marketCropId, setMarketCropId] = useState<number | undefined>(quotes[0]?.commodity.id);
-  const [selectedMarketIds, setSelectedMarketIds] = useState<number[]>([]);
+  const [marketIds, setMarketIds] = useState<number[]>([]);
   const [commodities, setCommodities] = useState<Commodity[]>([]);
   const [cropMarkets, setCropMarkets] = useState<Market[]>([]);
   const [series, setSeries] = useState<ChartSeries[]>([]);
-  const chartSubject = mode === 'crops' && selectedCropIds.length === 1 && series.length === 1
-    && series[0].id === `c-${selectedCropIds[0]}` ? series[0] : undefined;
-  const forecast = useSeriesForecast(chartSubject ? selectedCropIds[0] : undefined, marketId ?? undefined,
-    chartSubject?.unit, chartSubject?.items);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [marketError, setMarketError] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let current = true;
     fetchCommodities()
-      .then((rows) => {
-        if (current) setCommodities(rows.filter((row) => row.category?.trim() !== 'Fish'));
-      })
+      .then((rows) => { if (current) setCommodities(rows.filter((row) => row.category?.trim() !== 'Fish')); })
       .catch(() => {});
     return () => { current = false; };
   }, []);
@@ -79,247 +61,195 @@ export default function CompareChartScreen({
   useEffect(() => {
     if (marketCropId == null) return;
     let current = true;
-    setMarketError(false);
     fetchMarketsForCommodity(marketCropId, windowDays)
       .then((rows) => {
         if (!current) return;
         setCropMarkets(rows);
-        setSelectedMarketIds((previous) => {
+        setMarketIds((previous) => {
           const keep = previous.filter((id) => rows.some((market) => market.id === id));
           if (keep.length) return keep;
-          const activeMarket = rows.find((market) => market.id === marketId);
-          const preferred = activeMarket ? [activeMarket, ...rows.filter((market) => market.id !== marketId)] : rows;
-          return preferred.slice(0, 3).map((row) => row.id);
+          return [...rows].sort((a, b) => Number(b.id === marketId) - Number(a.id === marketId)).slice(0, 3).map((row) => row.id);
         });
+        if (!rows.length) setLoading(false);
       })
-      .catch(() => { if (current) setMarketError(true); });
+      .catch(() => {
+        if (!current) return;
+        setError(true);
+        setLoading(false);
+      });
     return () => { current = false; };
   }, [marketCropId, marketId, retry, windowDays]);
 
-  useEffect(() => {
-    let current = true;
-    const requests = mode === 'crops' && marketId != null
-      ? selectedCropIds.map((id, index) => {
-          const name = quotes.find((q) => q.commodity.id === id)?.commodity.name ?? commodities.find((c) => c.id === id)?.name ?? String(id);
-          return { commodityId: id, marketId, id: `c-${id}`, label: t(`crop_${name.replace(/\s+/g, '')}`, name), color: SERIES_COLORS[index % SERIES_COLORS.length] };
-        })
-      : mode === 'markets' && marketCropId != null
-        ? selectedMarketIds.map((id, index) => {
-            const market = cropMarkets.find((row) => row.id === id);
-            return { commodityId: marketCropId, marketId: id, id: `m-${id}`, label: market ? localizeMarketName(market.name, t) : String(id), color: SERIES_COLORS[index % SERIES_COLORS.length] };
-          })
-        : [];
-
-    setSeries([]);
-    setError(false);
-    setLoading(requests.length > 0);
-    if (!requests.length) return;
-    async function load() {
-      try {
-        const results = await Promise.allSettled(requests.map(async (entry) => {
-          const rows = await fetchHistory(entry.commodityId, entry.marketId, windowDays);
-          return { ...entry, unit: rows.at(-1)?.unit, items: rows.map((row) => ({ value: row.price_avg, date: row.date })) };
-        }));
-        if (!current) return;
-        const loaded = results.flatMap((result) => result.status === 'fulfilled' && result.value.items.length ? [result.value] : []);
-        setSeries(loaded);
-        setError(results.some((result) => result.status === 'rejected'));
-        setLoading(false);
-
-      } finally {
-        if (current) setLoading(false);
-      }
-    }
-    void load();
-    return () => { current = false; };
-  }, [mode, marketId, marketName, marketCropId, selectedCropIds, selectedMarketIds, cropMarkets, windowDays, quotes, commodities, t, retry]);
-
   const cropOptions = useMemo(() => {
-    const boardFirst = quotes.map((quote) => quote.commodity);
-    const rest = commodities.filter((row) => !boardFirst.some((item) => item.id === row.id));
-    return [...boardFirst, ...rest].map((commodity) => ({
+    const board = quotes.map((quote) => quote.commodity);
+    const rest = commodities.filter((row) => !board.some((item) => item.id === row.id));
+    return [...board, ...rest].map((commodity) => ({
       value: String(commodity.id),
       label: t(`crop_${commodity.name.replace(/\s+/g, '')}`, commodity.name),
       searchText: commodity.name,
     }));
   }, [quotes, commodities, t]);
+  const marketOptions = useMemo(() => cropMarkets.map((market) => ({
+    value: String(market.id),
+    label: localizeMarketName(market.name, t),
+    searchText: market.name,
+  })), [cropMarkets, t]);
 
-  const marketOptions = useMemo(
-    () =>
-      cropMarkets.map((market) => ({
-        value: String(market.id),
-        label: localizeMarketName(market.name, t),
-        searchText: market.name,
-      })),
-    [cropMarkets, t]
-  );
+  const byCrop = mode === 'crops';
+  const options = byCrop ? cropOptions : marketOptions;
+  const chosen = byCrop ? cropIds : marketIds;
+  const setChosen = byCrop ? setCropIds : setMarketIds;
+  const nameOf = (id: number) => options.find((option) => option.value === String(id))?.label ?? '';
+  const pairs = (byCrop ? cropIds.map((id) => [id, marketId]) : marketIds.map((id) => [marketCropId, id]))
+    .filter((pair): pair is [number, number] => pair[0] != null && pair[1] != null);
+  const request = JSON.stringify(pairs);
 
-  const showError = error || (mode === 'markets' && marketError);
+  useEffect(() => {
+    const wanted = JSON.parse(request) as [number, number][];
+    if (!wanted.length) {
+      setSeries([]);
+      return;
+    }
+    let current = true;
+    setLoading(true);
+    // The old chart stays until every new line is here.
+    Promise.allSettled(wanted.map(([crop, market]) => fetchHistory(crop, market, windowDays))).then((results) => {
+      if (!current) return;
+      setSeries(results.flatMap((result, index) => {
+        if (result.status !== 'fulfilled' || !result.value.length) return [];
+        return [{
+          id: wanted[index].join(':'),
+          label: '',
+          color: SERIES_COLORS[index % SERIES_COLORS.length],
+          unit: result.value.at(-1)?.unit,
+          items: result.value.map((row) => ({ value: row.price_avg, date: row.date })),
+        }];
+      }));
+      setError(results.some((result) => result.status === 'rejected'));
+      setLoading(false);
+    });
+    return () => { current = false; };
+  }, [request, windowDays, retry]);
+
+  const lineId = (id: number) => (byCrop ? `${id}:${marketId}` : `${marketCropId}:${id}`);
+  const named = chosen.flatMap((id) => {
+    const line = series.find((entry) => entry.id === lineId(id));
+    return line ? [{ ...line, label: nameOf(id) }] : [];
+  });
+  const gap = byCrop ? undefined : spread(named);
+  const addable = options.filter((option) => !chosen.includes(Number(option.value)));
 
   return (
-    <View
-      style={[
-        styles.screen,
-        {
-          paddingTop: insets.top + theme.spacing.sm,
-          paddingBottom: insets.bottom + theme.spacing.md,
-          paddingLeft: insets.left + theme.spacing.lg,
-          paddingRight: insets.right + theme.spacing.lg,
-        },
-      ]}
-    >
-      <StatusBar style="dark" />
-      <View style={styles.topRow}>
-        <Pressable onPress={() => navigation.goBack()} style={styles.closeButton} accessibilityRole="button" accessibilityLabel={t('close', 'Close')}>
-          <Ionicons name="chevron-back" size={22} color={theme.colors.forest} />
-        </Pressable>
-        <Text style={styles.title} numberOfLines={1}>
-          {t('comparePrices')}
-        </Text>
+    <Screen edges={['left', 'right', 'bottom']} showTopBar={false}>
+      <Segments
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'markets', label: t('compareMarkets') },
+          { value: 'crops', label: t('compareCrops') },
+        ]}
+      />
+      {byCrop ? (marketName ? <Text style={styles.place}>{localizeMarketName(marketName, t)}</Text> : null) : (
+        <DropdownSelect
+          label={t('cropLabel')}
+          value={marketCropId != null ? String(marketCropId) : null}
+          options={cropOptions}
+          searchable
+          onChange={(value) => {
+            if (Number(value) === marketCropId) return;
+            setCropMarkets([]);
+            setMarketIds([]);
+            setMarketCropId(Number(value));
+          }}
+        />
+      )}
+
+      <View style={styles.chips}>
+        {chosen.map((id, index) => (
+          <Pressable
+            key={id}
+            disabled={chosen.length < 2}
+            onPress={() => setChosen(chosen.filter((item) => item !== id))}
+            accessibilityRole="button"
+            accessibilityLabel={`${nameOf(id)}. ${t('compareRemove')}`}
+            style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+          >
+            <View style={[styles.dot, { backgroundColor: SERIES_COLORS[index % SERIES_COLORS.length] }]} />
+            <Text style={styles.chipText}>{nameOf(id)}</Text>
+            {chosen.length > 1 ? <Ionicons name="close" size={18} color={theme.colors.sonicSilver} /> : null}
+          </Pressable>
+        ))}
       </View>
+      {chosen.length < SERIES_COLORS.length && addable.length ? (
+        <DropdownSelect
+          value={null}
+          options={addable}
+          searchable
+          placeholder={t(byCrop ? 'compareAddCrop' : 'compareAddMarket')}
+          onChange={(value) => setChosen([...chosen, Number(value)])}
+        />
+      ) : null}
 
-      <View style={[styles.workspace, wide && styles.workspaceWide]}>
-        <ScrollView style={wide ? styles.sidebar : styles.filters} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-          <Segments
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'crops', label: t('compareCrops', 'Compare crops') },
-              { value: 'markets', label: t('compareMarkets', 'Compare markets') },
-            ]}
-          />
-          <Segments
-            value={windowDays}
-            onChange={setWindowDays}
-            options={WINDOWS.map((item) => ({ value: item.days, label: t(item.key) }))}
-          />
+      <Segments value={windowDays} onChange={setWindowDays} options={WINDOWS.map((item) => ({ value: item.days, label: t(item.key) }))} />
 
-          {mode === 'crops' ? (
-            <CheckboxList
-              label={t('selectCrops', 'Select crops')}
-              options={cropOptions}
-              selected={selectedCropIds.map(String)}
-              onChange={(values) => setSelectedCropIds(values.map(Number))}
-            />
-          ) : (
-            <>
-              <DropdownSelect
-                label={t('cropLabel', 'Crop')}
-                value={marketCropId != null ? String(marketCropId) : null}
-                options={cropOptions}
-                searchable
-                landscape={landscape}
-                onChange={(value) => {
-                  if (Number(value) === marketCropId) return;
-                  setCropMarkets([]);
-                  setSelectedMarketIds([]);
-                  setMarketCropId(Number(value));
-                }}
-              />
-              <CheckboxList
-                label={t('selectMarkets', 'Select markets')}
-                options={marketOptions}
-                selected={selectedMarketIds.map(String)}
-                onChange={(values) => setSelectedMarketIds(values.map(Number))}
-              />
-            </>
-          )}
+      {gap && gap.best.value > gap.worst.value ? (
+        <View style={styles.answer}>
+          <Text style={styles.answerMain}>{t('compareBest').replace('{place}', gap.best.label)}</Text>
+          <Text style={styles.answerMore}>
+            {t('compareGap').replace('{amount}', formatPrice(gap.best.value - gap.worst.value)).replace('{place}', gap.worst.label)}
+          </Text>
+        </View>
+      ) : null}
 
-        </ScrollView>
-
-        <ScrollView style={styles.chartPane} contentContainerStyle={styles.chartPaneContent}>
-          {mode === 'crops' && marketName ? <Text style={styles.meta}>{localizeMarketName(marketName, t)}</Text> : null}
-          {showError ? (
-            <Pressable onPress={() => setRetry((value) => value + 1)} accessibilityRole="button">
-              <Text style={styles.footnote}>{t('loadFailed')} · {t('tryAgain')}</Text>
-            </Pressable>
-          ) : null}
-          {loading ? (
-            <ActivityIndicator color={theme.colors.forest} style={styles.empty} />
-          ) : series.length === 0 ? (
-            showError ? null : <Text style={styles.empty}>{t('noHistory')}</Text>
-          ) : (
-            groupChartSeries(series).map(([unit, entries]) => (
-              <View key={entries[0].id} style={styles.chartCard}>
-                <PriceAreaChart
-                  series={mode === 'crops' && series.length === 1 ? undefined : alignSeriesByDate(entries)}
-                  items={mode === 'crops' && series.length === 1 ? entries[0].items : undefined}
-                  forecasts={chartSubject ? forecast.rows : undefined}
-                  unit={unit}
-                  height={landscape ? Math.max(112, Math.min(260, height - insets.top - insets.bottom - 232)) : 240}
-                  compact
-                />
-              </View>
-            ))
-          )}
-          {!loading && chartSubject ? (
-            <ForecastStatus status={forecast.status} rows={forecast.rows} onRetry={forecast.retry} />
-          ) : null}
-        </ScrollView>
-      </View>
-    </View>
+      {error ? (
+        <EmptyState icon="cloud-offline-outline" title={t('loadFailed')} actionLabel={t('tryAgain')} onActionPress={() => { setError(false); setRetry((value) => value + 1); }} />
+      ) : null}
+      {named.length ? (
+        <View style={loading && styles.updating}>
+          {groupChartSeries(named).map(([unit, entries]) => (
+            <View key={entries[0].id} style={styles.card}>
+              {entries.length > 1
+                ? <PriceAreaChart series={entries} unit={unit} height={260} yearView={windowDays === 365} />
+                : <><Text style={styles.place}>{entries[0].label}</Text><PriceAreaChart items={entries[0].items} color={entries[0].color} unit={unit} height={260} yearView={windowDays === 365} /></>}
+            </View>
+          ))}
+        </View>
+      ) : loading ? <ActivityIndicator color={theme.colors.forest} size="large" style={styles.wait} />
+        : error ? null : <Text style={styles.none}>{t('noHistory')}</Text>}
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: theme.colors.white,
-  },
-  topRow: {
+  pressed: { opacity: 0.7 },
+  place: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack, marginBottom: theme.spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: theme.spacing.sm,
-    marginBottom: theme.spacing.sm,
-  },
-  closeButton: {
-    width: 48,
-    height: 48,
+    minHeight: 48,
+    maxWidth: '100%',
+    backgroundColor: theme.colors.paper,
     borderRadius: theme.radii.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    backgroundColor: theme.colors.cultured,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: theme.spacing.md,
   },
-  title: {
-    flex: 1,
-    fontFamily: theme.fontFamily.bold,
-    fontSize: theme.fontSize.xl,
-    color: theme.colors.forest,
-  },
-  workspace: { flex: 1, gap: theme.spacing.sm },
-  workspaceWide: { flexDirection: 'row', gap: theme.spacing.md },
-  sidebar: { flexGrow: 0, flexBasis: 232 },
-  filters: { flexGrow: 0, flexShrink: 1, maxHeight: '45%' },
-  chartPane: { flex: 1, minWidth: 0 },
-  chartPaneContent: { paddingBottom: theme.spacing.sm, gap: theme.spacing.sm },
-  chartCard: {
-    flexGrow: 1,
-    borderRadius: theme.radii.lg,
+  dot: { width: 14, height: 14, borderRadius: 7 },
+  chipText: { flexShrink: 1, fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack },
+  answer: { backgroundColor: theme.colors.turmeric, borderRadius: theme.radii.md, padding: theme.spacing.lg, marginBottom: theme.spacing.md },
+  answerMain: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.md, lineHeight: 30, color: theme.colors.eerieBlack },
+  answerMore: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack },
+  updating: { opacity: 0.5 },
+  card: {
+    backgroundColor: theme.colors.paper,
+    borderRadius: theme.radii.md,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    backgroundColor: theme.colors.paper,
     padding: theme.spacing.md,
+    marginBottom: theme.spacing.md,
   },
-  empty: {
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.sonicSilver,
-    textAlign: 'center',
-    marginTop: 48,
-  },
-  footnote: {
-    marginTop: theme.spacing.md,
-    fontFamily: theme.fontFamily.medium,
-    fontSize: theme.fontSize.xs,
-    lineHeight: 18,
-    color: theme.colors.sonicSilver,
-  },
-  meta: {
-    marginTop: theme.spacing.xs,
-    fontFamily: theme.fontFamily.semibold,
-    fontSize: theme.fontSize.xs,
-    color: theme.colors.eerieBlack,
-  },
+  wait: { marginTop: theme.spacing.xxl },
+  none: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.sonicSilver, textAlign: 'center', marginTop: theme.spacing.xl },
 });

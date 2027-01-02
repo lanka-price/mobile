@@ -47,3 +47,24 @@ export function definedRuns<T>(points: T[], defined: (point: T) => boolean) {
   }
   return runs;
 }
+
+/** Days without a report a compared line may cross; a longer silence leaves a gap. */
+export const COMPARE_GAP_DAYS = 10;
+
+/** Recorded prices of one compared line, split where no price was reported for too long. */
+export function recordedRuns<T extends ChartPoint>(points: T[]): T[][] {
+  const runs: T[][] = [];
+  for (const point of points) {
+    if (!point.date || point.value == null) continue;
+    const before = runs.at(-1)?.at(-1);
+    if (before && dayNumber(point.date) - dayNumber(before.date!) <= COMPARE_GAP_DAYS) runs.at(-1)!.push(point);
+    else runs.push([point]);
+  }
+  return runs;
+}
+
+/** The price that held on a day: that day's report, or the last one before it while it is still recent. */
+export function priceOn<T extends ChartPoint>(points: T[], date: string): T | undefined {
+  const point = points.filter((item) => item.date && item.value != null && item.date <= date).at(-1);
+  return point && dayNumber(date) - dayNumber(point.date!) <= COMPARE_GAP_DAYS ? point : undefined;
+}

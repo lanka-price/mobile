@@ -751,8 +751,6 @@ const styles = StyleSheet.create({
     color: theme.colors.eerieBlack,
   },
   optionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: theme.spacing.sm,
     marginTop: theme.spacing.sm,
   },

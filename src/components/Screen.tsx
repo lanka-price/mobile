@@ -1,4 +1,4 @@
-import React, { PropsWithChildren } from 'react';
+import React, { PropsWithChildren, type ComponentRef, type Ref } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -25,6 +25,7 @@ interface ScreenProps extends PropsWithChildren {
   contentContainerStyle?: StyleProp<ViewStyle>;
   /** Render standard app top bar with brand & language toggle. Default true. */
   showTopBar?: boolean;
+  scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }
 
 export default function Screen({
@@ -35,6 +36,7 @@ export default function Screen({
   edges = ['top', 'left', 'right'],
   contentContainerStyle,
   showTopBar = true,
+  scrollRef,
 }: ScreenProps) {
   const { t } = useI18n();
 
@@ -55,6 +57,7 @@ export default function Screen({
 
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           style={styles.page}
           contentContainerStyle={[
             styles.content,

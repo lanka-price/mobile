@@ -6,7 +6,8 @@ import { theme } from '../../theme/theme';
 import { displayUnit, formatFullDate, formatQuotedPrice } from '../../utils/format';
 import { useI18n } from '../../i18n/I18nContext';
 import type { Forecast } from '../../forecast/types';
-import { axisDates, dayNumber, definedRuns, priceScale, spreadLabels, type ChartPoint } from './chartGeometry';
+import PriceChange from '../PriceChange';
+import { axisDates, dayNumber, definedRuns, priceOn, priceScale, recordedRuns, spreadLabels, type ChartPoint } from './chartGeometry';
 
 export type { ChartPoint } from './chartGeometry';
 export type ChartSeries = {
@@ -34,10 +35,8 @@ type Props = {
   turned?: boolean;
 };
 
-const SERIES_COLORS = [
-  theme.colors.forest, theme.colors.badgeGreen, theme.colors.sandyBrown, theme.colors.bittersweet,
-  '#3D5A80', '#8B5E3C', '#2A9D8F', '#6D597A',
-];
+/** Four lines at most; far apart in lightness as well as hue so they stay apart in sunlight. */
+const SERIES_COLORS = [theme.colors.forest, '#D9822B', '#2F6DB5', '#8E3B5E'];
 const FORECAST_COLOR = '#9B570D';
 const WEEK_SHARE = 0.36; // a week beside a year of prices would be too thin to read, so it gets its own part of the chart
 const MAX_TEXT = 1.3; // axis text follows the phone's text size up to here; the space for it grows with it
@@ -70,9 +69,10 @@ export default function PriceAreaChart({
   const earliest = dates[0];
   const selection = selected && dates.includes(selected) ? selected : latest.date!;
   const focus = dates.indexOf(selection);
+  const comparing = lines.length > 1;
   const shown = lines.flatMap((line) => {
-    const value = line.items.find((point) => point.date === selection)?.value;
-    return isPrice(value) ? [{ id: line.id, label: line.label, color: line.color, value }] : [];
+    const point = comparing ? priceOn(line.items, selection) : line.items.find((item) => item.date === selection);
+    return isPrice(point?.value) ? [{ id: line.id, label: line.label, color: line.color, value: point.value, date: point.date! }] : [];
   });
 
   const { low, high, ticks: allTicks } = priceScale([...recorded.map((point) => point.value!), ...levels.map((level) => level.value)]);
@@ -129,10 +129,8 @@ export default function PriceAreaChart({
     <View style={styles.readout}>
       <View style={styles.readoutCopy} accessibilityLiveRegion="polite">
         <Text style={styles.readoutDate}>{formatFullDate(selection, language)}</Text>
-        {shown.map((entry) => (
-          <Text key={entry.id} style={[styles.readoutValue, { color: entry.color }]}>
-            {lines.length > 1 ? `${entry.label} · ` : ''}{formatQuotedPrice(entry.value, unit)}
-          </Text>
+        {comparing ? null : shown.map((entry) => (
+          <Text key={entry.id} style={[styles.readoutValue, { color: entry.color }]}>{formatQuotedPrice(entry.value, unit)}</Text>
         ))}
       </View>
       <View style={styles.navigation}>
@@ -171,17 +169,25 @@ export default function PriceAreaChart({
           </View>
         </>
       ) : null}
-      {lines.length > 1 ? (
-        <View style={styles.legend}>
-          {lines.map((line) => (
-            <View key={line.id} style={styles.legendItem}>
-              <View style={[styles.legendSwatch, { backgroundColor: line.color }]} />
-              <Text style={styles.axis}>{line.label}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
       {full || (wide && week) ? null : readout}
+      {comparing && !full ? lines.map((line) => {
+        const now = shown.find((entry) => entry.id === line.id);
+        const start = line.items.find((point) => isPrice(point.value));
+        return (
+          <View key={line.id} style={styles.compareRow}>
+            <View style={[styles.compareSwatch, { backgroundColor: line.color }]} />
+            <View style={styles.compareCopy}>
+              <Text style={styles.compareName}>{line.label}</Text>
+              {now && now.date !== selection ? <Text style={styles.compareDate}>{formatFullDate(now.date, language)}</Text> : null}
+            </View>
+            <View style={styles.compareValue}>
+              <Text style={styles.comparePrice}>{now ? formatQuotedPrice(now.value, unit) : '–'}</Text>
+              {now && start ? <PriceChange value={now.value - start.value!} /> : null}
+            </View>
+          </View>
+        );
+      }) : null}
+      {comparing && !full ? <Text style={styles.compareNote}>{t('compareChangeNote').replace('{date}', formatFullDate(earliest, language))}</Text> : null}
       {week || full ? null : <Text style={styles.unit}>Rs/{displayUnit(unit)}</Text>}
       {width > axisLeft + axisRight ? (
         <>
@@ -194,7 +200,7 @@ export default function PriceAreaChart({
                 </LinearGradient>
               </Defs>
               {ticks.map((tick) => <Line key={tick} x1={axisLeft} x2={width - axisRight} y1={y(tick)} y2={y(tick)} stroke={theme.colors.border} strokeWidth={1} strokeDasharray={[4, 5]} />)}
-              {lines.flatMap((line) => definedRuns(line.items, (point) => validDate(point.date) && isPrice(point.value)).map((run, index) => {
+              {lines.flatMap((line) => (comparing ? recordedRuns(line.items) : definedRuns(line.items, (point) => validDate(point.date) && isPrice(point.value))).map((run, index) => {
                 const points = run.map((point) => ({ date: point.date!, value: point.value! }));
                 const path = plotLine(points);
                 const start = points[0];
@@ -220,7 +226,7 @@ export default function PriceAreaChart({
                 </>
               ) : null}
               <Line x1={x(selection)} x2={x(selection)} y1={top} y2={bottom} stroke={theme.colors.sonicSilver} strokeWidth={1} strokeDasharray={[3, 4]} opacity={0.65} />
-              {shown.map((entry) => <Circle key={entry.id} cx={x(selection)} cy={y(entry.value!)} r={5} fill={entry.color} stroke={theme.colors.paper} strokeWidth={2} />)}
+              {shown.map((entry) => <Circle key={entry.id} cx={x(entry.date)} cy={y(entry.value!)} r={5} fill={entry.color} stroke={theme.colors.paper} strokeWidth={2} />)}
             </Svg>
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               {ticks.map((tick) => (
@@ -269,9 +275,14 @@ export { SERIES_COLORS };
 const styles = StyleSheet.create({
   wrap: { width: '100%' },
   caption: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, color: theme.colors.onyx, marginBottom: 5 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: theme.spacing.sm, marginBottom: theme.spacing.sm },
-  legendItem: { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  legendSwatch: { height: 3, width: 17, borderRadius: 2 },
+  compareRow: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md, minHeight: 60, paddingVertical: theme.spacing.sm, borderBottomWidth: 1, borderBottomColor: theme.colors.border },
+  compareSwatch: { width: 8, alignSelf: 'stretch', borderRadius: 4 },
+  compareCopy: { flex: 1 },
+  compareName: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, lineHeight: 26, color: theme.colors.eerieBlack },
+  compareDate: { fontFamily: theme.fontFamily.regular, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.sonicSilver },
+  compareValue: { alignItems: 'flex-end' },
+  comparePrice: { fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.md, lineHeight: 27, color: theme.colors.eerieBlack },
+  compareNote: { fontFamily: theme.fontFamily.regular, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.sonicSilver, marginVertical: theme.spacing.sm },
   axis: { fontFamily: theme.fontFamily.medium, fontSize: 13, color: theme.colors.onyx, lineHeight: 17 },
   yTick: { position: 'absolute', textAlign: 'right' },
   pill: { position: 'absolute', right: 0, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
@@ -281,7 +292,7 @@ const styles = StyleSheet.create({
   tip: { fontFamily: theme.fontFamily.semibold, fontSize: 13, lineHeight: 22, color: theme.colors.forest, backgroundColor: theme.colors.cultured, borderRadius: 7, paddingHorizontal: 10, overflow: 'hidden' },
   zone: { fontFamily: theme.fontFamily.medium, fontSize: 13, lineHeight: 22, color: FORECAST_COLOR },
   dateTick: { position: 'absolute', textAlign: 'center', lineHeight: 22 },
-  weekTitle: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.onyx, marginBottom: 6 },
+  weekTitle: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, lineHeight: 24, color: theme.colors.onyx, marginBottom: 6 },
   levels: { flexDirection: 'row', gap: theme.spacing.sm, marginBottom: theme.spacing.md },
   level: { flex: 1, borderLeftWidth: 4, borderRadius: theme.radii.sm, backgroundColor: theme.colors.white, paddingVertical: 6, paddingLeft: 8, paddingRight: 4 },
   levelWide: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: theme.spacing.md, paddingVertical: 2 },

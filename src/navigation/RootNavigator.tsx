@@ -72,7 +72,19 @@ function StackNavigation() {
     <Stack.Navigator screenOptions={{ headerShown: false, orientation: 'portrait', animation: 'slide_from_right' }}>
       <Stack.Screen name="MainTabs" component={MainTabs} />
       <Stack.Screen name="LandscapeChart" component={LandscapeChartScreen} options={{ orientation: 'landscape' }} />
-      <Stack.Screen name="CompareChart" component={CompareChartScreen} options={{ orientation: 'landscape' }} />
+      <Stack.Screen
+        name="CompareChart"
+        component={CompareChartScreen}
+        options={{
+          headerShown: true,
+          title: t('comparePrices'),
+          headerStyle: styles.header,
+          headerTintColor: theme.colors.paper,
+          headerTitleStyle: styles.headerTitle,
+          headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
+        }}
+      />
       <Stack.Screen
         name="Detail"
         component={DetailScreen}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Image } from 'expo-image';
 import * as Speech from 'expo-speech';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Screen from '../components/Screen';
@@ -10,6 +11,7 @@ import { VideoCard } from '../ask/VideoCard';
 import { theme } from '../theme/theme';
 import { useI18n } from '../i18n/I18nContext';
 import { FIELD_CASES } from '../data/fieldCases';
+import { GUIDE_PICTURES } from '../data/guidePictures';
 import { markLessonRead, VOICE } from '../data/lessons';
 import type { RootStackParamList } from '../navigation/types';
 
@@ -39,6 +41,7 @@ export default function FieldCaseScreen() {
 
   return (
     <Screen edges={['left', 'right', 'bottom']} showTopBar={false}>
+      {item.pic ? <Image source={GUIDE_PICTURES[item.pic]} style={styles.scenePicture} contentFit="cover" accessible={false} /> : null}
       <View style={styles.scene}>
         <View style={styles.sceneHead}>
           {item.crop ? <CropBadge name={item.crop} size={64} /> : <MaterialCommunityIcons name={item.prices ? 'cash-multiple' : 'shield-check'} size={52} color={theme.colors.forest} />}
@@ -77,6 +80,7 @@ export default function FieldCaseScreen() {
               <View style={styles.why} accessibilityLiveRegion="polite">
                 <Text style={styles.whyTitle}>{t(agreed ? 'caseAgreed' : 'caseLook')}</Text>
                 <Text style={styles.whyText}>{step.why[language]}</Text>
+                {step.pic ? <Image source={GUIDE_PICTURES[step.pic]} style={styles.whyPicture} contentFit="cover" accessible={false} /> : null}
                 {listen(step.why[language])}
               </View>
             ) : null}
@@ -126,6 +130,8 @@ export default function FieldCaseScreen() {
 }
 
 const styles = StyleSheet.create({
+  scenePicture: { height: 220, borderRadius: theme.radii.md, marginBottom: theme.spacing.md },
+  whyPicture: { height: 200, borderRadius: theme.radii.md, marginTop: theme.spacing.md },
   scene: { backgroundColor: theme.colors.cultured, borderRadius: theme.radii.lg, padding: theme.spacing.lg, marginBottom: theme.spacing.xl },
   sceneHead: { flexDirection: 'row', alignItems: 'center', gap: theme.spacing.md },
   title: { flex: 1, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.lg, lineHeight: 34, color: theme.colors.forest },

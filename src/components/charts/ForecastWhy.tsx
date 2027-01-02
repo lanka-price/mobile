@@ -26,13 +26,13 @@ export function ForecastWhy({ rows }: { rows: Forecast[] }) {
       {why.reasons.length ? <Text accessibilityRole="header" style={styles.heading}>{t('forecastWhyTitle')}</Text> : null}
       {why.reasons.map((reason) => (
         <View key={reason.code} style={styles.reason}>
-          <Text style={styles.reasonText}>{reasonSentence(reason, language)}</Text>
-          <Text
-            style={styles.effect}
-            accessibilityLabel={fill(reason.effect > 0 ? 'forecastPushUp' : 'forecastPushDown', { effect: Math.abs(reason.effect) })}
-          >
-            {reason.effect > 0 ? '▲ +' : '▼ −'}{Math.abs(reason.effect)}%
-          </Text>
+          <View style={[styles.arrow, { backgroundColor: reason.effect > 0 ? theme.colors.positive : theme.colors.negative }]}>
+            <Ionicons name={reason.effect > 0 ? 'arrow-up' : 'arrow-down'} size={18} color={theme.colors.paper} />
+          </View>
+          <View style={styles.reasonCopy}>
+            <Text style={styles.reasonText}>{reasonSentence(reason, language)}</Text>
+            <Text style={styles.effect}>{fill(reason.effect > 0 ? 'forecastPushUp' : 'forecastPushDown', { effect: Math.abs(reason.effect) })}</Text>
+          </View>
         </View>
       ))}
 
@@ -51,8 +51,10 @@ const styles = StyleSheet.create({
   advice: { flex: 1, fontFamily: theme.fontFamily.bold, fontSize: theme.fontSize.md, lineHeight: 26, color: theme.colors.forest },
   heading: { marginTop: theme.spacing.xs, fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.sm, lineHeight: 24, color: theme.colors.forest },
   body: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.onyx },
-  reason: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.md, paddingVertical: theme.spacing.xs, borderBottomWidth: 1, borderColor: theme.colors.border },
-  reasonText: { flex: 1, fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.onyx },
-  effect: { fontFamily: theme.fontFamily.semibold, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.forest },
+  reason: { flexDirection: 'row', alignItems: 'flex-start', gap: theme.spacing.md, paddingVertical: theme.spacing.sm, borderBottomWidth: 1, borderColor: theme.colors.border },
+  arrow: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  reasonCopy: { flex: 1 },
+  reasonText: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.sm, lineHeight: 24, color: theme.colors.onyx },
+  effect: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.sonicSilver },
   note: { fontFamily: theme.fontFamily.medium, fontSize: theme.fontSize.xs, lineHeight: 22, color: theme.colors.sonicSilver },
 });

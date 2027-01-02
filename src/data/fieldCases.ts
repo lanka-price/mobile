@@ -4,12 +4,16 @@ export type FieldStep = {
   ask: Words;
   options: Array<{ text: Words; best?: true }>;
   why: Words;
+  /** Key in GUIDE_PICTURES, shown with the explanation. */
+  pic?: string;
 };
 
 export type FieldCase = {
   id: string;
   /** English crop name used for the badge and the crop_ translation key. */
   crop?: string;
+  /** Key in GUIDE_PICTURES, shown with the story. */
+  pic?: string;
   title: Words;
   scene: Words;
   steps: FieldStep[];
@@ -51,6 +55,7 @@ export const FIELD_CASES: FieldCase[] = [
           si: 'කපපු තැනින් සුදු පාට දියරයක් වතුරට එනවා නම්, ඒ බැක්ටීරියා හිටු මැරීම. කඳ ඇතුළත් දුඹුරු පාටයි.',
           ta: 'வெட்டிய இடத்திலிருந்து வெள்ளை நிறக் கசிவு வந்தால் அது பாக்டீரியா வாடல் நோய். தண்டின் உட்புறமும் பழுப்பாக இருக்கும்.',
         },
+        pic: '007a6a10c2',
       },
       {
         ask: { en: 'White ooze came out. What now?', si: 'සුදු දියරය ආවා. දැන් මොකද කරන්නේ?', ta: 'வெள்ளைக் கசிவு வந்தது. இப்போது என்ன செய்வீர்கள்?' },
@@ -76,6 +81,7 @@ export const FIELD_CASES: FieldCase[] = [
   },
   {
     id: 'case.brinjal-borer',
+    pic: 'd9aa765995',
     crop: 'Brinjal',
     title: { en: 'Brinjal shoot tips are drooping', si: 'වම්බටු කරටි මැලවිලා', ta: 'கத்தரிக் குருத்துகள் வாடுகின்றன' },
     scene: {
@@ -121,6 +127,7 @@ export const FIELD_CASES: FieldCase[] = [
   },
   {
     id: 'case.cabbage-moth',
+    pic: '795dc708bf',
     crop: 'Cabbage',
     title: { en: 'Tiny windows in cabbage leaves', si: 'ගෝවා කොළවල පොඩි කවුළු', ta: 'முட்டைக்கோஸ் இலைகளில் சிறு துளைகள்' },
     scene: {
@@ -210,6 +217,7 @@ export const FIELD_CASES: FieldCase[] = [
   },
   {
     id: 'case.bean-fly',
+    pic: '6805bebf38',
     crop: 'Beans',
     title: { en: 'Young bean plants turn yellow', si: 'ළපටි බෝංචි පැළ කහ වෙනවා', ta: 'இளம் பீன்ஸ் செடிகள் மஞ்சளாகின்றன' },
     scene: {
@@ -254,6 +262,7 @@ export const FIELD_CASES: FieldCase[] = [
   },
   {
     id: 'case.onion-store',
+    pic: '157ed6c752',
     crop: 'Big Onion',
     title: { en: 'Hold your onions for a better price', si: 'හොඳ මිලක් එනකම් ලූනු තියාගන්න', ta: 'நல்ல விலை வரும் வரை வெங்காயத்தை வைத்திருங்கள்' },
     scene: {
@@ -345,6 +354,7 @@ export const FIELD_CASES: FieldCase[] = [
   },
   {
     id: 'case.spray-wind',
+    pic: '967e9b00bf',
     title: { en: 'Spraying on a windy morning', si: 'හුළං තියෙන උදේක බෙහෙත් ගහනවා', ta: 'காற்று வீசும் காலையில் மருந்து தெளித்தல்' },
     scene: {
       en: 'The tank is full. A light wind blows across the field from your left.',

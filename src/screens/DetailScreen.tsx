@@ -211,7 +211,7 @@ export default function DetailScreen() {
               showCoverage
               yearView={windowDays === 365}
             />
-            {forecast.rows.length ? <ForecastStatus status={forecast.status} rows={forecast.rows} /> : null}
+            <ForecastStatus status={forecast.status} rows={forecast.rows} onRetry={forecast.retry} />
           </View>
 
           <View style={styles.seasonCard}>

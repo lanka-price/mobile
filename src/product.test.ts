@@ -1,7 +1,8 @@
-import { axisDates, definedRuns, priceScale, spreadLabels } from './components/charts/chartGeometry';
+import { axisDates, definedRuns, priceScale, spreadLabels, priceOn, recordedRuns } from './components/charts/chartGeometry';
 import { mapOptionERow, startsFromChart, upcomingForecasts } from './forecast/ForecastProvider';
 import { reasonSentence } from './forecast/story';
 import type { ForecastPredictionRow } from './utils/forecastSource';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildAskPayload } from './ask/payload.js';
@@ -12,13 +13,14 @@ import { uniqueLines } from './ask/answers.js';
 import { formatQuotedPrice, isStalePrice } from './utils/format.js';
 import { safeHttpUrl } from './utils/links.js';
 import { formatDuration, youtubeId } from './ask/youtube.js';
-import { cropLabel, farmerChunks, farmerText, lessonName } from './data/lessons.js';
+import { cropLabel } from './data/lessons.js';
+import { CROP_GUIDES, GUIDES, guideName, STAGES, TOPIC_GUIDES } from './data/guides.js';
 import { FIELD_CASES } from './data/fieldCases.js';
 import { preferredMarket } from './data/marketPreference.js';
 import { TRANSLATIONS } from './i18n/translations.js';
 import { resolveBadgeSlug } from './components/icons/badgeSlug.js';
 import { observedSeries, seasonWindows } from './data/observedSeries.js';
-import { alignSeriesByDate, groupChartSeries } from './components/charts/alignSeries.js';
+import { groupChartSeries } from './components/charts/alignSeries.js';
 
 test('a recorded price trend retains one source, unit and value per day', () => {
   const row = (id: number, date: string, source_id: string, unit: string) => ({ id, date, source_id, unit, price_avg: 250 });
@@ -38,7 +40,7 @@ test('season windows use 30 calendar days and the same date last year', () => {
   assert.deepEqual(seasonWindows('2024-02-29').lastYear, { start: '2023-01-30', end: '2023-02-28' });
 });
 
-test('compare aligns recorded dates without filling a missing quote and keeps units on separate axes', () => {
+test('compare keeps units on separate charts, joins nearby reports and leaves a gap after a long silence', () => {
   const series = [
     { id: 'a', label: 'A', color: '#000', unit: 'Rs./kg', items: [{ date: '2026-12-10', value: 200 }] },
     { id: 'b', label: 'B', color: '#111', unit: 'Rs/kg', items: [{ date: '2026-12-11', value: 250 }] },
@@ -46,8 +48,13 @@ test('compare aligns recorded dates without filling a missing quote and keeps un
   ];
   const groups = groupChartSeries(series);
   assert.deepEqual(groups.map(([unit, entries]) => [unit, entries.map(({ id }) => id)]), [['kg', ['a', 'b']], ['Nut', ['c']]]);
-  const aligned = alignSeriesByDate(groups[0][1]);
-  assert.deepEqual(aligned.map(({ items }) => items.map(({ value }) => value)), [[200, undefined], [undefined, 250]]);
+  const points = [
+    { date: '2026-12-01', value: 200 }, { date: '2026-12-04', value: undefined }, { date: '2026-12-08', value: 210 }, { date: '2026-12-28', value: 260 },
+  ];
+  assert.deepEqual(recordedRuns(points).map((run) => run.map(({ value }) => value)), [[200, 210], [260]]);
+  assert.equal(priceOn(points, '2026-12-10')?.value, 210);
+  assert.equal(priceOn(points, '2026-12-25'), undefined);
+  assert.equal(priceOn(points, '2026-11-30'), undefined);
 });
 
 test('official badge slugs match common crop names', () => {
@@ -353,18 +360,39 @@ test('field cases are complete in the three languages and have one recommended c
   }
 });
 
-test('farmers never see school grades, chapter goals or file names in lessons', () => {
+test('farmers never see school grades or chapters in the farming texts', () => {
   for (const language of ['en', 'si', 'ta'] as const) {
     for (const [key, value] of Object.entries(TRANSLATIONS[language])) {
       if (/^(learn|case)/.test(key)) assert.doesNotMatch(value, /grade|chapter|ශ්‍රේණි|தரம் 1/i, key);
     }
   }
-  assert.equal(farmerText('03 පස\nමෙම පාඩම අධ්‍යයනය කිරීමෙන් ඔබට,\n• පස හඳුනා ගැනීමටත් නිපුණතාව ලබා ගත හැකි ය.\nපස වැදගත්.'), 'පස වැදගත්.');
-  assert.equal(farmerText('Aphids\nObservation\nControl\nPrevention\nPDF\nObservation\nSmall insects.'), 'Aphids\nObservation\nSmall insects.');
-  assert.equal(farmerText('Cut the stem.'), 'Cut the stem.');
-  assert.equal(lessonName({ id: 'tomato.basic.si', crop: 'tomato', title: 'Grade 10' }, 'si'), 'තක්කාලි');
-  assert.equal(lessonName({ id: 'topic.soil.10.03.ta', title: 'x' }, 'ta'), 'உங்கள் மண்ணை அறிந்து பாதுகாத்தல்');
-  const book = { content: 'book', source_url: 'http://www.edupub.gov.lk/a.pdf' };
-  const guide = { content: 'guide', source_url: 'https://safe.doa.gov.lk/a' };
-  assert.deepEqual(farmerChunks([book, guide, { content: 'Lorem ipsum', source_url: '' }]), [guide, book]);
+});
+
+test('every guide is complete, readable and has its pictures', () => {
+  const pictures = readFileSync(new URL('./data/guidePictures.ts', import.meta.url), 'utf8');
+  const digits = (text: string) => (text.replace(/(\d),(\d{3})/g, '$1$2').match(/\d+(?:\.\d+)?/g) ?? []).map(Number).sort().join();
+  assert.equal(CROP_GUIDES.length + TOPIC_GUIDES.length, GUIDES.length);
+  for (const guide of GUIDES) {
+    for (const language of ['en', 'si', 'ta'] as const) assert.doesNotMatch(guideName(guide, language), /^t\d/, guide.id);
+    assert.ok(guide.cards.length >= 3 && guide.sources.length, guide.id);
+    for (const key of [guide.cover, ...guide.cards.map((card) => card.pic), ...FIELD_CASES.flatMap((item) => [item.pic, ...item.steps.map((step) => step.pic)])]) {
+      if (!key) continue;
+      assert.ok(pictures.includes(`'${key}'`), key);
+      assert.ok(existsSync(new URL(`../assets/guides/${key}.webp`, import.meta.url)), key);
+    }
+    for (const card of guide.cards) {
+      assert.ok(STAGES.includes(card.stage), `${guide.id}: ${card.stage}`);
+      for (const words of [card.title, ...card.points, ...(card.look ? [card.look] : [])]) {
+        const where = `${guide.id}: ${words.en}`;
+        assert.match(words.si, /[\u0D80-\u0DFF]/, where);
+        assert.match(words.ta, /[\u0B80-\u0BFF]/, where);
+        assert.doesNotMatch(words.en, /[\u0B80-\u0DFF]/, where);
+        assert.doesNotMatch(words.si, /[\u0B80-\u0BFF]/, where);
+        assert.doesNotMatch(words.ta, /[\u0D80-\u0DFF]/, where);
+        // A dose or distance must be the same number in every language.
+        assert.equal(digits(words.si), digits(words.en), where);
+        assert.equal(digits(words.ta), digits(words.en), where);
+      }
+    }
+  }
 });

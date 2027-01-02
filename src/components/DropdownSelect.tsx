@@ -201,7 +201,11 @@ const styles = StyleSheet.create({
     fontSize: theme.fontSize.md,
     color: theme.colors.eerieBlack,
   },
+  /** The compact button is only as wide as its text; a flexible width would shrink to nothing on a phone. */
   triggerTextCompact: {
+    flex: 0,
+    flexShrink: 1,
+    flexBasis: 'auto',
     fontSize: theme.fontSize.xs,
   },
   placeholder: {
